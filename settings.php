@@ -132,7 +132,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 		if ($now === '') { $hlog("restart sent; no answer after {$secs}s"); $done(false, 'Hostname saved and the WiFi module restarted, but the unit has not answered again after ' . oev_v("$secs seconds") . '. Check it in a minute.'); }
 		$hlog("verified '$now' after {$secs}s");
 		$done($now === $want, $now === $want
-			? 'Done. The unit restarted its WiFi module and answered again after ' . oev_v("about $secs seconds") . '. Its hostname is now ' . oev_v($now) . '. The router (Deco) may show the new name only after the unit next asks it for an address, and keeps any name you typed in its app.'
+			? 'Done. The unit restarted its WiFi module and answered again after ' . oev_v("about $secs seconds") . '. Its hostname is now ' . oev_v($now) . '. The router may show the new name only after the unit next asks it for an address, and keeps any name you typed in its app.'
 			: 'The WiFi module restarted, but the hostname reads ' . oev_v($now) . ', not ' . oev_v($want) . '.');
 	}
 	/* ---- units ---- */
