@@ -235,34 +235,24 @@ body {
 	padding: 1.5vw;
 	min-height: 100%;
 }
-.panel {
-	background: #eeeeee;
-	border-radius: 10px;
-	padding: 0;
-	overflow: hidden;
-	box-sizing: border-box;
-}
 body.widget {
 	display: flex;
 	flex-direction: column;
-}
-body.widget .panel {
-	flex: 1 1 auto;
-	display: flex;
-	flex-direction: column;
-	min-height: 0;
 }
 .top {
 	display: flex;
 	align-items: flex-end;
 	justify-content: space-between;
-	margin: 0;
-	padding: 1.1vw 1.8vw 1.2vw 1.8vw;
+	margin: 0 0 1.2vw 0;
+	padding: 0.8vw 1.5vw 1vw 1.5vw;
 	background: #202020;
+	border-radius: 10px;
+	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
 }
 .header {
 	padding: 0;
 	color: #333;
+	font-family: Arial, Helvetica, sans-serif;
 	min-width: 0;
 }
 .header h1 {
@@ -298,25 +288,32 @@ body.widget .panel {
 	flex: 1 1 auto;
 	align-items: stretch;
 	list-style-type: none;
-	margin: 1vw 0.8vw 0 0.8vw;
+	margin: 0 -0.6vw;
 	padding: 0;
 	min-height: 0;
 }
-.card {
+.cards .slidebox,
+.cards .card {
 	display: flex;
 	flex-direction: column;
 	align-items: center;
 	justify-content: center;
 	box-sizing: border-box;
-	padding: 0.6vw 0.4vw;
+	margin: 0.6vw;
+	padding: 1vw 0.5vw;
 	min-width: 0;
+	background: #eeeeee;
+	border: 1px solid #ccc;
+	border-radius: 10px;
+	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+	text-align: center;
 }
-.grid-1 .card { width: 100%; }
-.grid-2 .card { width: 50%; }
-.grid-3 .card { width: 33.33%; }
-.grid-4 .card { width: 25%; }
-.grid-5 .card { width: 20%; }
-.grid-6 .card { width: 16.66%; }
+.grid-1 .card { width: calc(100% - 1.2vw); }
+.grid-2 .card { width: calc(50% - 1.2vw); }
+.grid-3 .card { width: calc(33.33% - 1.2vw); }
+.grid-4 .card { width: calc(25% - 1.2vw); }
+.grid-5 .card { width: calc(20% - 1.2vw); }
+.grid-6 .card { width: calc(16.66% - 1.2vw); }
 .name {
 	color: #333;
 	font-size: 3.2vw;
@@ -330,34 +327,51 @@ body.widget .panel {
 }
 .val {
 	display: flex;
+	flex-direction: column;
 	align-items: center;
 	justify-content: center;
 	font-size: 7.2vw;
 	font-weight: bold;
 	line-height: 1;
-	height: 1em;
+	height: 1.45em;
 	margin-top: 0.4vw;
 	color: #333;
 }
+.num {
+	display: block;
+	height: 1em;
+	line-height: 1;
+}
 .unit {
-	font-size: 0.38em;
+	display: block;
+	font-size: 0.32em;
 	font-weight: bold;
-	margin-left: 0.1em;
+	line-height: 1.2;
+	height: 1.2em;
+	margin-top: 0.15em;
 }
 .charging .val { color: teal; }
 .idle .val { color: #888; }
 .plugged .val { color: #333; }
 .stale .val { color: #c06000; }
-.val svg {
+.num svg {
 	display: block;
-	width: 0.8em;
-	height: 0.8em;
+	width: 0.85em;
+	height: 0.85em;
+	margin: 0 auto;
 }
-footer, .foot {
-	margin: 0.8vw 1.8vw 1.2vw 1.8vw;
-	color: #666;
+.oev-foot, .foot {
+	box-sizing: border-box;
+	background: #f6f6f6;
+	border: 1px solid #ccc;
+	border-radius: 8px;
+	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+	margin: 1.2vw 0 0 0;
+	padding: 0.8vw 1.5vw;
+	color: #444;
 	font-size: 2.5vw;
 	line-height: 1.25;
+	font-family: Arial, Helvetica, sans-serif;
 }
 .foot p {
 	margin: 0;
@@ -369,12 +383,14 @@ body.compact .header h1 { font-size: 4.4vw; }
 body.compact .header .sub { font-size: 1.8vw; }
 body.compact .val { font-size: 6vw; }
 body.compact .name { font-size: 2.8vw; }
-body.compact .top { padding: 0.7vw 1.2vw 0.8vw 1.2vw; }
-body.compact .cards { margin-left: 0.5vw; margin-right: 0.5vw; }
-body.compact .foot { margin-left: 1.2vw; margin-right: 1.2vw; margin-bottom: 0.8vw; font-size: 2.2vw; }
+body.compact .top { padding: 0.5vw 1.2vw 0.6vw 1.2vw; }
+body.compact .cards .card { padding: 0.5vw 0.3vw; }
+body.compact .foot { font-size: 2.2vw; padding: 0.5vw 1.2vw; }
 .options {
 	background: #eeeeee;
+	border: 1px solid #ccc;
 	border-radius: 10px;
+	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
 	margin-top: 12px;
 	padding: 12px 14px 14px 14px;
 	color: #333;
@@ -418,6 +434,7 @@ body.compact .foot { margin-left: 1.2vw; margin-right: 1.2vw; margin-bottom: 0.8
 	background: #00706f;
 	color: #fff;
 }
+
 CSS;
 
 }
@@ -445,7 +462,7 @@ function oev_widget_card_reply($code, $html){
 	echo $html; exit;
 }
 function oev_widget_card_err($code, $msg){
-	oev_widget_card_reply($code, oev_widget_card_doc('<div class="panel">' . "\n" . '<p>' . h($msg) . '</p>' . "\n" . '</div>' . "\n"));
+	oev_widget_card_reply($code, oev_widget_card_doc('<div class="slidebox">' . "\n" . '<p>' . h($msg) . '</p>' . "\n" . '</div>' . "\n"));
 }
 
 function oev_widget_card_plug(){
@@ -464,7 +481,7 @@ function oev_widget_card_html($data, $opts, $k = ''){
 	$when = ($opts['time'] && !empty($data['updated'])) ? (string)$data['updated'] : '';
 	$class = ($opts['panel'] ? 'configure' : 'widget') . (!empty($opts['compact']) ? ' compact' : '');
 
-	$out = '<div class="panel">' . "\n";
+	$out = '';
 	if ($opts['title'] || $when !== '') {
 		$out .= '<div class="top">' . "\n";
 		if ($opts['title']) {
@@ -483,32 +500,31 @@ function oev_widget_card_html($data, $opts, $k = ''){
 				if ($opts['metric'] === 'amps') {
 					$num = sprintf('%.1f', (float)$u['amps']);
 					$aria = $lab . ', charging ' . $num . ' A';
-					$val = h($num) . '<span class="unit">A</span>';
+					$val = '<span class="num">' . h($num) . '</span><span class="unit">A</span>';
 				} else {
 					$num = sprintf('%.1f', (float)$u['kw']);
 					$aria = $lab . ', charging ' . $num . ' kW';
-					$val = h($num) . '<span class="unit">kW</span>';
+					$val = '<span class="num">' . h($num) . '</span><span class="unit">kW</span>';
 				}
 			} elseif ($st === 'plugged') {
 				$aria = $lab . ', plugged in';
-				$val = oev_widget_card_plug();
+				$val = '<span class="num">' . oev_widget_card_plug() . '</span><span class="unit"></span>';
 			} elseif ($st === 'unknown') {
 				$aria = $lab . ', no recent data';
-				$val = '?';
+				$val = '<span class="num">?</span><span class="unit"></span>';
 				$st = 'stale';
 			} else {
 				$aria = $lab . ', not connected';
-				$val = '-';
+				$val = '<span class="num">-</span><span class="unit"></span>';
 				$st = 'idle';
 			}
-			$out .= '<li class="card ' . h($st) . '" aria-label="' . h($aria) . '"><span class="name">' . h($lab) . '</span><span class="val">' . $val . '</span></li>' . "\n";
+			$out .= '<li class="slidebox card ' . h($st) . '" aria-label="' . h($aria) . '"><span class="name">' . h($lab) . '</span><span class="val">' . $val . '</span></li>' . "\n";
 		}
 		$out .= '</ul>' . "\n";
 	}
 	if ($opts['sum'] || (!$shown && !$opts['title'] && $when === '')) {
-		$out .= '<footer class="foot">' . "\n" . '<p>' . h($sum) . '</p>' . "\n" . '</footer>' . "\n";
+		$out .= '<footer class="oev-foot foot">' . "\n" . '<p>' . h($sum) . '</p>' . "\n" . '</footer>' . "\n";
 	}
-	$out .= '</div>' . "\n";
 
 	if ($opts['panel']) {
 		$chk = function($name, $on){ return '<input type="checkbox" name="' . h($name) . '" id="opt-' . h($name) . '" value="1"' . ($on ? ' checked' : '') . '>'; };
