@@ -1,15 +1,17 @@
 <?php
 /******************************************************************************
- * widget_lib.php - the home-screen widget feed (widget/feed.php).
- * One small read-only JSON page for an Android widget (KWGT) or any other app
- * that can fetch a web address. It needs no login and sets no cookie: the
- * address carries a widget key (?k=), made in Settings > Users > Widget feed.
- *  - Only a hash of the key is stored (openevse.db `widget_keys`), so the key is
- *    shown once, when it is made. Turn a key off in Settings and it stops at once.
- *  - It is separate from the view-only link: a widget key opens only this feed.
+ * widget_lib.php - the home-screen widget feed and card (widget/feed.php, widget/card.php).
+ * A read-only JSON feed and an HTML card page for a phone home-screen widget.
+ * Neither needs a login or a cookie: the address carries a widget key (?k=),
+ * made in Settings > Users > Widget feed. The same key opens both pages.
+ *  - A hash of the key is stored, plus an encrypted copy so Settings can show
+ *    the address again (same pattern as a view-only link). Turn a key off in
+ *    Settings and both pages stop at once. Keys made before the encrypted copy
+ *    still work; Settings just cannot show their address.
+ *  - It is separate from the view-only link: a widget key opens only these pages.
  *  - Read only: it never calls a unit and never writes a setting. Numbers come
  *    from the load balancer's heartbeat (include_lb.php, rewritten every 5 s).
- *    If the heartbeat is old, every unit shows "unknown" instead of old numbers.
+ *    If the heartbeat is old, every unit shows as unknown instead of old numbers.
  *  - It sends the widget numbers and unit names only: no addresses, logins,
  *    settings or history.
  ******************************************************************************/
@@ -121,12 +123,458 @@ function oev_widget_reply($code, $data){
 	echo json_encode($data); exit;
 }
 // widget/feed.php: GET or HEAD, https only, a good key, nothing else
-function oev_widget_serve(){
-	if (!in_array($_SERVER['REQUEST_METHOD'] ?? 'GET', array('GET', 'HEAD'), true)) { header('Allow: GET, HEAD'); oev_widget_reply(405, array('ok' => false, 'error' => 'GET only')); }
-	if (!oev_https()) oev_widget_reply(403, array('ok' => false, 'error' => 'Use https'));   // the key would travel in the clear
-	if (oev_cfg_maint()) { header('Retry-After: 60'); oev_widget_reply(503, array('ok' => false, 'error' => 'Busy, try again')); }
+// shared gate for feed.php and card.php. $deny($code, $msg) must send the answer and exit.
+function oev_widget_open($deny){
+	if (!in_array($_SERVER['REQUEST_METHOD'] ?? 'GET', array('GET', 'HEAD'), true)) { header('Allow: GET, HEAD'); $deny(405, 'GET only'); }
+	if (!oev_https()) $deny(403, 'Use https');   // the key would travel in the clear
+	if (oev_cfg_maint()) { header('Retry-After: 60'); $deny(503, 'Busy, try again'); }
 	$k = $_GET['k'] ?? '';
-	if (!is_string($k) || !oev_widget_check($k)) oev_widget_reply(403, array('ok' => false, 'error' => 'Not allowed'));   // one answer for missing, wrong and turned-off keys
-	try { $units = oev_widget_units(); } catch (Throwable $e) { oev_widget_reply(503, array('ok' => false, 'error' => 'Busy, try again')); }
-	oev_widget_reply(200, oev_widget_build($units, evse_lb_heartbeat(), oev_widget_ustate()));
+	if (!is_string($k) || !oev_widget_check($k)) $deny(403, 'Not allowed');   // one answer for missing, wrong and turned-off keys
+	try { $units = oev_widget_units(); } catch (Throwable $e) { $deny(503, 'Busy, try again'); }
+	return oev_widget_build($units, evse_lb_heartbeat(), oev_widget_ustate());
+}
+function oev_widget_serve(){
+	oev_widget_reply(200, oev_widget_open(function($code, $msg){ oev_widget_reply($code, array('ok' => false, 'error' => $msg)); }));
+}
+
+// ---- HTML card page (widget/card.php) ----
+
+// preferred left-to-right order for this site; any other unit is appended in the feed's name order
+function oev_widget_card_sort($units){
+	$want = array('Unit 4', '120v', 'Unit 3', 'Unit 2', 'Unit 1');
+	$rank = array();
+	foreach ($want as $i => $lab) $rank[strtolower($lab)] = $i;
+	$head = array(); $tail = array();
+	foreach ($units as $u) {
+		$k = strtolower((string)$u['label']);
+		if (isset($rank[$k])) $head[$rank[$k]] = $u;
+		else $tail[] = $u;
+	}
+	ksort($head, SORT_NUMERIC);
+	return array_merge(array_values($head), $tail);
+}
+
+// options from the query string. A GET form (cfg=1) omits unchecked boxes, so those are off.
+// without cfg, defaults are used (all chargers, title, summary and time on) unless a flag is set explicitly.
+function oev_widget_card_opts($units){
+	$q = function($name){ $v = $_GET[$name] ?? null; return is_string($v) ? $v : null; };
+	$cfg = ($q('cfg') === '1');
+	$flag = function($name, $default_on) use ($cfg, $q){
+		$v = $q($name);
+		if ($cfg) return $v === '1';
+		if ($v === '0') return false;
+		if ($v === '1') return true;
+		return $default_on;
+	};
+	$cols = (int)($q('cols') ?? 4); if ($cols < 1) $cols = 1; if ($cols > 6) $cols = 6;
+	$rows = (int)($q('rows') ?? 2); if ($rows < 1) $rows = 1; if ($rows > 4) $rows = 4;
+	$selected = array(); $any = false;
+	foreach ($units as $u) { if ($q('u' . (int)$u['id']) !== null) $any = true; }
+	foreach ($units as $u) {
+		$id = (int)$u['id'];
+		if ($cfg || $any) $selected[$id] = ($q('u' . $id) === '1');
+		else $selected[$id] = true;
+	}
+	$panel = $cfg ? ($q('opts') === '1') : ($q('opts') !== '0');
+	return array(
+		'cfg' => $cfg,
+		'title' => $flag('title', true),
+		'sum' => $flag('sum', true),
+		'time' => $flag('time', true),
+		'compact' => $flag('compact', false),
+		'metric' => ($q('metric') === 'amps') ? 'amps' : 'kw',
+		'cols' => $cols,
+		'rows' => $rows,
+		'cap' => $cols * $rows,
+		'panel' => $panel,
+		'selected' => $selected,
+	);
+}
+
+// $shown: first N selected in display order, limited to cols x rows; $omitted is how many selected were left off
+function oev_widget_card_pick($units, $opts){
+	$chosen = array();
+	foreach (oev_widget_card_sort($units) as $u) {
+		if (!empty($opts['selected'][(int)$u['id']])) $chosen[] = $u;
+	}
+	$shown = array_slice($chosen, 0, (int)$opts['cap']);
+	return array($shown, $chosen, count($chosen) - count($shown));
+}
+
+// summary line for the chargers actually on the widget (not ones left off by the size cap)
+function oev_widget_card_tally($shown, $stale){
+	if ($stale) return 'No recent data';
+	if (!$shown) return 'No chargers selected';
+	$ch = 0; $pl = 0; $un = 0; $kw = 0.0;
+	foreach ($shown as $u) {
+		if (($u['status'] ?? '') === 'charging') { $ch++; $kw += (float)$u['kw']; }
+		elseif (($u['status'] ?? '') === 'plugged') $pl++;
+		elseif (($u['status'] ?? '') === 'unknown') $un++;
+	}
+	$sum = $ch === 0 ? 'No vehicles charging' : (($ch === 1 ? '1 vehicle charging' : $ch . ' vehicles charging') . ', ' . sprintf('%.1f', $kw) . ' kW');
+	if ($pl) $sum .= ' · ' . $pl . ' plugged in';
+	if ($un) $sum .= ' · ' . $un . ' unknown';
+	return $sum;
+}
+
+function oev_widget_card_css(){
+	return <<<'CSS'
+body {
+	margin: 0;
+	padding: 0;
+	font-family: Arial, Helvetica, sans-serif;
+	background-color: #202020;
+	background-image: url("../media/circuit-bg-bw.jpg");
+	color: #666;
+}
+html, body {
+	height: 100%;
+}
+body {
+	box-sizing: border-box;
+	padding: 1.5vw;
+	min-height: 100%;
+}
+.panel {
+	background: #eeeeee;
+	border-radius: 10px;
+	padding: 1.5vw 1.8vw;
+	box-sizing: border-box;
+}
+body.widget {
+	display: flex;
+	flex-direction: column;
+}
+body.widget .panel {
+	flex: 1 1 auto;
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+}
+.top {
+	display: flex;
+	align-items: flex-end;
+	justify-content: space-between;
+	margin: 0 0 1.2vw 0;
+	padding: 0 0.4vw;
+}
+.header {
+	padding: 0;
+	color: #333;
+	min-width: 0;
+}
+.header h1 {
+	padding-bottom: 0.15em;
+	color: teal;
+	font-size: 5.4vw;
+	font-weight: normal;
+	text-align: left;
+	margin: 0;
+	line-height: 1.05;
+}
+.header h1 span {
+	font-weight: bold;
+	color: #000;
+	text-shadow: 0.12em 0.12em #888;
+}
+.header .sub {
+	padding-left: 1.15em;
+	font-weight: bold;
+	font-size: 2.2vw;
+	color: #b6b6b6;
+	margin: -0.65em 0 0 0;
+}
+.when {
+	margin: 0 0 0.2em 0.8vw;
+	color: #b6b6b6;
+	font-size: 2.4vw;
+	white-space: nowrap;
+}
+.cards {
+	display: flex;
+	flex-wrap: wrap;
+	flex: 1 1 auto;
+	align-items: stretch;
+	list-style-type: none;
+	margin: 1vw 0 0 0;
+	padding: 0;
+	min-height: 0;
+}
+.card {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	padding: 0.6vw 0.4vw;
+	min-width: 0;
+}
+.grid-1 .card { width: 100%; }
+.grid-2 .card { width: 50%; }
+.grid-3 .card { width: 33.33%; }
+.grid-4 .card { width: 25%; }
+.grid-5 .card { width: 20%; }
+.grid-6 .card { width: 16.66%; }
+.name {
+	color: #333;
+	font-size: 3.2vw;
+	font-weight: bold;
+	line-height: 1.15;
+	max-width: 100%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.val {
+	font-size: 7.2vw;
+	font-weight: bold;
+	line-height: 1.05;
+	margin-top: 0.4vw;
+	color: #333;
+}
+.unit {
+	font-size: 0.38em;
+	font-weight: bold;
+	margin-left: 0.1em;
+}
+.charging .val { color: teal; }
+.idle .val { color: #888; }
+.plugged .val { color: #333; }
+.stale .val { color: #b36b00; }
+.val svg {
+	display: block;
+	width: 6vw;
+	height: 6vw;
+}
+footer, .foot {
+	margin: 0.8vw 0 0 0;
+	color: #666;
+	font-size: 2.5vw;
+	line-height: 1.25;
+}
+.foot p {
+	margin: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+body.compact .header h1 { font-size: 4.4vw; }
+body.compact .header .sub { font-size: 1.8vw; }
+body.compact .val { font-size: 6vw; }
+body.compact .name { font-size: 2.8vw; }
+body.compact .panel { padding: 0.8vw 1vw; }
+body.compact .foot { font-size: 2.2vw; }
+.options {
+	background: #eeeeee;
+	border-radius: 10px;
+	margin-top: 12px;
+	padding: 12px 14px 14px 14px;
+	color: #333;
+	font-family: Arial, Helvetica, sans-serif;
+	font-size: 16px;
+	line-height: 1.4;
+}
+.options h2 {
+	font-size: 18px;
+	margin: 0 0 8px 0;
+	color: #333;
+}
+.options fieldset {
+	border: 1px solid #ccc;
+	border-radius: 8px;
+	margin: 0 0 10px 0;
+	padding: 8px 10px 8px 10px;
+}
+.options legend {
+	padding: 0 4px 0 4px;
+	color: #333;
+}
+.options label {
+	display: inline-block;
+	margin: 3px 12px 3px 0;
+}
+.options .note {
+	color: #666;
+	margin: 0 0 8px 0;
+}
+.options .warn {
+	color: #a11;
+	margin: 0 0 8px 0;
+}
+.options button {
+	font-size: 17px;
+	padding: 7px 22px 7px 22px;
+	margin: 6px 0 0 0;
+	border: 1px solid #00706f;
+	border-radius: 5px;
+	background: #00706f;
+	color: #fff;
+}
+CSS;
+
+}
+
+function oev_widget_card_doc($body, $class = ''){
+	$css = oev_widget_card_css();
+	$attr = $class !== '' ? ' class="' . h($class) . '"' : '';
+	return '<!DOCTYPE html>' . "\n" . '<html lang="en">' . "\n" . '<head>' . "\n"
+		. '<meta charset="utf-8">' . "\n"
+		. '<meta name="viewport" content="width=device-width, initial-scale=1">' . "\n"
+		. '<meta name="robots" content="noindex, nofollow">' . "\n"
+		. '<title>' . h(function_exists('oev_site_name') ? oev_site_name() : 'OpenEVSE MU Manager') . '</title>' . "\n"
+		. '<style>' . "\n" . $css . '</style>' . "\n" . '</head>' . "\n"
+		. '<body' . $attr . '>' . "\n" . $body . '</body>' . "\n" . '</html>' . "\n";
+}
+
+function oev_widget_card_reply($code, $html){
+	http_response_code($code);
+	header('Content-Type: text/html; charset=utf-8');
+	header('Cache-Control: no-store');
+	header('Referrer-Policy: no-referrer');
+	header('X-Content-Type-Options: nosniff');
+	header('X-Robots-Tag: noindex, nofollow');
+	if ((int)$code === 200) header('Refresh: 60');
+	echo $html; exit;
+}
+function oev_widget_card_err($code, $msg){
+	oev_widget_card_reply($code, oev_widget_card_doc('<div class="panel">' . "\n" . '<p>' . h($msg) . '</p>' . "\n" . '</div>' . "\n"));
+}
+
+function oev_widget_card_plug(){
+	return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2v5M15 2v5"/><path d="M6 7h12v4a6 6 0 0 1-12 0z" fill="currentColor"/><path d="M12 17v2a3 3 0 0 0 3 3h3"/></svg>';
+}
+
+function oev_widget_card_html($data, $opts, $k = ''){
+	list($shown, $chosen, $omitted) = oev_widget_card_pick($data['units'], $opts);
+	$stale = !empty($data['stale']);
+	$sum = oev_widget_card_tally($shown, $stale);
+	if ($omitted > 0) $sum .= ' · showing ' . count($shown) . ' of ' . count($chosen) . ' selected';
+	$site = function_exists('oev_site_name') ? oev_site_name() : 'OpenEVSE MU Manager';
+	$sub = trim((string)preg_replace('/^\s*open\s*evse\b[\s:-]*/i', '', $site));
+	if ($sub === '') $sub = $site;
+	$cols = (int)$opts['cols']; $rows = (int)$opts['rows']; $cap = (int)$opts['cap'];
+	$when = ($opts['time'] && !empty($data['updated'])) ? (string)$data['updated'] : '';
+	$class = ($opts['panel'] ? 'configure' : 'widget') . (!empty($opts['compact']) ? ' compact' : '');
+
+	$out = '';
+	if ($opts['title'] || $when !== '') {
+		$out .= '<div class="top">' . "\n";
+		if ($opts['title']) {
+			$out .= '<div class="header">' . "\n" . '<h1>Open<span>EVSE</span></h1>' . "\n"
+				. '<p class="sub">' . h($sub) . '</p>' . "\n" . '</div>' . "\n";
+		}
+		if ($when !== '') $out .= '<p class="when">' . h($when) . '</p>' . "\n";
+		$out .= '</div>' . "\n";
+	}
+	$out .= '<div class="panel">' . "\n";
+	if ($shown) {
+		$out .= '<ul class="cards grid-' . $cols . '">' . "\n";
+		foreach ($shown as $u) {
+			$lab = (string)$u['label'];
+			$st = (string)$u['status'];
+			if ($st === 'charging') {
+				if ($opts['metric'] === 'amps') {
+					$num = sprintf('%.1f', (float)$u['amps']);
+					$aria = $lab . ', charging ' . $num . ' A';
+					$val = h($num) . '<span class="unit">A</span>';
+				} else {
+					$num = sprintf('%.1f', (float)$u['kw']);
+					$aria = $lab . ', charging ' . $num . ' kW';
+					$val = h($num) . '<span class="unit">kW</span>';
+				}
+			} elseif ($st === 'plugged') {
+				$aria = $lab . ', plugged in';
+				$val = oev_widget_card_plug();
+			} elseif ($st === 'unknown') {
+				$aria = $lab . ', no recent data';
+				$val = '?';
+			} else {
+				$aria = $lab . ', not connected';
+				$val = '-';
+				$st = 'idle';
+			}
+			$out .= '<li class="card ' . h($st) . '" aria-label="' . h($aria) . '"><span class="name">' . h($lab) . '</span><span class="val">' . $val . '</span></li>' . "\n";
+		}
+		$out .= '</ul>' . "\n";
+	}
+	if ($opts['sum'] || (!$shown && !$opts['title'] && $when === '')) {
+		$out .= '<footer class="foot">' . "\n" . '<p>' . h($sum) . '</p>' . "\n" . '</footer>' . "\n";
+	}
+	$out .= '</div>' . "\n";
+
+	if ($opts['panel']) {
+		$chk = function($name, $on){ return '<input type="checkbox" name="' . h($name) . '" id="opt-' . h($name) . '" value="1"' . ($on ? ' checked' : '') . '>'; };
+		$sel = function($name, $max, $cur){
+			$s = '<select name="' . $name . '" id="' . $name . '">' . "\n";
+			for ($i = 1; $i <= $max; $i++) $s .= '<option value="' . $i . '"' . ($i === $cur ? ' selected' : '') . '>' . $i . '</option>' . "\n";
+			return $s . '</select>';
+		};
+		$out .= '<form id="opts" class="options" method="get" action="card.php">' . "\n";
+		$out .= '<input type="hidden" name="k" value="' . h($k) . '">' . "\n";
+		$out .= '<input type="hidden" name="cfg" value="1">' . "\n";
+		$out .= '<h2>Widget options</h2>' . "\n";
+		$out .= '<p class="note">The address in your browser is what you paste into a home-screen widget app. Hide this panel first so the widget shows only the cards. Add opts=1 to the address if you need this panel back.</p>' . "\n";
+		$out .= '<fieldset>' . "\n" . '<legend>Display</legend>' . "\n" . '<p>' . "\n";
+		$out .= '<label>' . $chk('title', $opts['title']) . ' Show title</label>' . "\n";
+		$out .= '<label>' . $chk('sum', $opts['sum']) . ' Show summary</label>' . "\n";
+		$out .= '<label>' . $chk('time', $opts['time']) . ' Show updated time</label>' . "\n";
+		$out .= '<label>' . $chk('compact', $opts['compact']) . ' Compact</label>' . "\n";
+		$out .= '</p>' . "\n" . '<p>' . "\n" . '<span>Values</span>' . "\n";
+		$out .= '<label><input type="radio" name="metric" id="opt-kw" value="kw"' . ($opts['metric'] !== 'amps' ? ' checked' : '') . '> kW</label>' . "\n";
+		$out .= '<label><input type="radio" name="metric" id="opt-amps" value="amps"' . ($opts['metric'] === 'amps' ? ' checked' : '') . '> Amps</label>' . "\n";
+		$out .= '</p>' . "\n" . '<p>' . "\n";
+		$out .= '<label for="cols">Columns</label>' . "\n" . $sel('cols', 6, $cols) . "\n";
+		$out .= '<label for="rows">Rows</label>' . "\n" . $sel('rows', 4, $rows) . "\n";
+		$out .= '</p>' . "\n";
+		$times = $cols . '×' . $rows;
+		$out .= '<p class="note">This ' . h($times) . ' size can show up to ' . $cap . ' charger' . ($cap === 1 ? '' : 's') . '.</p>' . "\n";
+		if ($omitted > 0) {
+			$out .= '<p class="warn">Only the first ' . count($shown) . ' selected charger' . (count($shown) === 1 ? ' is' : 's are') . ' shown. '
+				. $omitted . ' selected charger' . ($omitted === 1 ? ' is' : 's are') . ' left off so the cards stay readable. The summary counts only the chargers on the widget.</p>' . "\n";
+		}
+		$out .= '</fieldset>' . "\n";
+		$out .= '<fieldset>' . "\n" . '<legend>Chargers to include</legend>' . "\n";
+		$out .= '<p class="note">The summary line counts only the chargers that are included (and not left off by the size cap).</p>' . "\n" . '<p>' . "\n";
+		foreach (oev_widget_card_sort($data['units']) as $u) {
+			$id = (int)$u['id']; $on = !empty($opts['selected'][$id]);
+			$out .= '<label><input type="checkbox" name="u' . $id . '" id="u' . $id . '" value="1"' . ($on ? ' checked' : '') . ' data-unit="' . $id . '"> ' . h($u['label']) . '</label>' . "\n";
+		}
+		$out .= '</p>' . "\n" . '</fieldset>' . "\n";
+		$out .= '<fieldset>' . "\n" . '<legend>Options panel</legend>' . "\n" . '<p>' . "\n";
+		$out .= '<label><input type="radio" name="opts" id="opt-opts-1" value="1" checked> Show this panel</label>' . "\n";
+		$out .= '<label><input type="radio" name="opts" id="opt-opts-0" value="0"> Hide this panel in the widget</label>' . "\n";
+		$out .= '</p>' . "\n" . '</fieldset>' . "\n";
+		$out .= '<p><button type="submit">Update widget</button></p>' . "\n";
+		$out .= '</form>' . "\n";
+		$out .= '<script>' . "\n"
+			. '(function () {' . "\n"
+			. 'var f = document.getElementById("opts");' . "\n"
+			. 'if (!f) return;' . "\n"
+			. 'function cap() {' . "\n"
+			. 'var c = parseInt(f.cols.value, 10) || 4;' . "\n"
+			. 'var r = parseInt(f.rows.value, 10) || 2;' . "\n"
+			. 'var max = c * r;' . "\n"
+			. 'var boxes = f.querySelectorAll("input[data-unit]");' . "\n"
+			. 'var n = 0;' . "\n"
+			. 'var i;' . "\n"
+			. 'for (i = 0; i < boxes.length; i++) {' . "\n"
+			. 'if (boxes[i].checked) n++;' . "\n"
+			. '}' . "\n"
+			. 'for (i = 0; i < boxes.length; i++) {' . "\n"
+			. 'if (boxes[i].checked) boxes[i].disabled = false;' . "\n"
+			. 'else boxes[i].disabled = n >= max;' . "\n"
+			. '}' . "\n"
+			. '}' . "\n"
+			. 'f.addEventListener("change", cap);' . "\n"
+			. 'cap();' . "\n"
+			. '})();' . "\n"
+			. '</script>' . "\n";
+	}
+	return oev_widget_card_doc($out, $class);
+}
+
+function oev_widget_card_serve(){
+	$data = oev_widget_open(function($code, $msg){ oev_widget_card_err($code, $msg); });
+	$k = is_string($_GET['k'] ?? null) ? $_GET['k'] : '';
+	oev_widget_card_reply(200, oev_widget_card_html($data, oev_widget_card_opts($data['units']), $k));
 }

@@ -39,7 +39,7 @@ It's built for a home with a few chargers, but the same setup works for a small 
 - **Several locations.** The units can be anywhere the server can reach over the network, for example through a VPN between sites.
 - **Several users.** Each login is an admin, who can see and change everything, or a viewer, who can only look. You can limit a viewer to the units in chosen load groups.
 - **View-only links.** Share a status page without giving out a login, for example on a status monitor display.
-- **Widget feed.** A tiny read-only JSON page for a phone home-screen widget (for example KWGT) that shows each unit as charging, plugged in or idle, with the kW. It uses its own revocable key in the address, no login and no cookie, and reads the load balancer's heartbeat, so it never calls a unit. See [docs/widget-feed.md](docs/widget-feed.md).
+- **Widget feed.** A small read-only HTML card page (and a JSON feed) for a phone home-screen widget, showing each unit as charging, plugged in or idle, with the kW or amps. It uses its own revocable key in the address, no login and no cookie, and reads the load balancer's heartbeat, so it never calls a unit. The card page keeps display options (which chargers, size, kW or amps) in the address. See [docs/widget-feed.md](docs/widget-feed.md).
 
 License: MIT (see LICENSE). The bundled PHPMailer keeps its own license (LGPL 2.1).
 

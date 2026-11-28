@@ -274,7 +274,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 		back('users', 'Link made. Copy it below and share it.', 'links');
 	}
 	if ($a === 'link_revoke') { $db->prepare('UPDATE public_links SET revoked_at = ? WHERE id = ?')->execute(array(time(), (int)$P('id'))); back('users', 'Link turned off. Anyone using it is shut out now.', 'links'); }
-	/* ---- widget feed keys (widget_lib.php): same storage as view-only links (hash + encrypted copy), so the address can be shown again ---- */
+	/* ---- widget keys (widget_lib.php): same storage as view-only links (hash + encrypted copy), so the address can be shown again ---- */
 	if ($a === 'widget_add') {
 		require_once __DIR__ . '/widget_lib.php';
 		oev_widget_mint($db, $P('label'), $me['id']);
@@ -565,19 +565,22 @@ if ($sec === 'users') {
 		echo '<form method="post" action="settings.php?s=users" style="display:inline" onsubmit="return confirm(\'Turn this link off? Anyone using it will be shut out.\')">' . $CS . '<input type="hidden" name="a" value="link_revoke"><input type="hidden" name="id" value="' . (int)$l['id'] . '"><button type="submit" class="del">Turn off</button></form></div>';
 	}
 	echo '<details class="card"><summary>Make a new link</summary><form method="post" action="settings.php?s=users">' . $CS . '<input type="hidden" name="a" value="link_add"><label>Label (for you)</label><input type="text" name="label" placeholder="e.g. Garage tablet"><button type="submit" class="go">Make link</button></form></details>';
-	/* ---- widget feed (widget_lib.php) ---- */
+	/* ---- home-screen widget (widget_lib.php) ---- */
 	require_once __DIR__ . '/widget_lib.php';
-	echo '<h2 id="widget" style="margin:16px 0 6px">Widget feed</h2>';
-	echo '<div class="note">A small read-only page for a phone home-screen widget (for example KWGT). Its address holds a widget key, so the widget needs no login and works from anywhere. It sends only each unit\'s name, whether it is charging, plugged in or idle, and the kW. No addresses, settings, history or controls, and nobody can press buttons with it. The key is separate from the view-only link. You can copy the address again later, and you can turn a key off at any time.</div>';
+	echo '<h2 id="widget" style="margin:16px 0 6px">Home-screen widget</h2>';
+	echo '<div class="note">A small read-only page for a phone home-screen widget. Its address holds a widget key, so the widget needs no login and works from anywhere. Point the widget at the card page; the same key also opens a JSON feed. The card page has options (which chargers to include, kW or amps, and the size) that are kept in the address. It shows only each unit\'s name, whether it is charging, plugged in or idle, and the kW or amps. No addresses, settings, history or controls, and nobody can press buttons with it. The key is separate from the view-only link. You can copy the address again later, and you can turn a key off at any time.</div>';
 	$wkeys = oev_widget_keys($db);
 	if (!$wkeys) echo '<div class="card">No widget keys yet.</div>';
 	foreach ($wkeys as $w) {
 		echo '<div class="card"><b>' . h($w['label']) . '</b><div class="note">Made ' . oev_v(date('n/j/Y', (int)$w['created_at'])) . ' &middot; last used ' . oev_v(ago($w['last_used_at'])) . '</div>';
 		$wtok = oev_widget_token($w);
 		if ($wtok !== '') {
-			$wurl = oev_site_url() . 'widget/feed.php?k=' . $wtok;
-			echo '<div class="lnk">' . h($wurl) . '</div>';
+			$wurl = oev_site_url() . 'widget/card.php?k=' . $wtok;
+			$furl = oev_site_url() . 'widget/feed.php?k=' . $wtok;
+			echo '<div class="note">Card page (point the widget at this)</div><div class="lnk">' . h($wurl) . '</div>';
 			echo '<button type="button" onclick="cp(this, ' . h(json_encode($wurl)) . ')">Copy address</button> ';
+			echo '<div class="note">JSON feed</div><div class="lnk">' . h($furl) . '</div>';
+			echo '<button type="button" onclick="cp(this, ' . h(json_encode($furl)) . ')">Copy feed</button> ';
 		} else {
 			echo '<div class="note">This key still works, but it was made before the address could be shown here again. Copy it from your widget, or make a new key if you need the address on this page.</div>';
 		}
