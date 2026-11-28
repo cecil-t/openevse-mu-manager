@@ -238,7 +238,8 @@ body {
 .panel {
 	background: #eeeeee;
 	border-radius: 10px;
-	padding: 1.5vw 1.8vw;
+	padding: 0;
+	overflow: hidden;
 	box-sizing: border-box;
 }
 body.widget {
@@ -255,8 +256,9 @@ body.widget .panel {
 	display: flex;
 	align-items: flex-end;
 	justify-content: space-between;
-	margin: 0 0 1.2vw 0;
-	padding: 0 0.4vw;
+	margin: 0;
+	padding: 1.1vw 1.8vw 1.2vw 1.8vw;
+	background: #202020;
 }
 .header {
 	padding: 0;
@@ -296,7 +298,7 @@ body.widget .panel {
 	flex: 1 1 auto;
 	align-items: stretch;
 	list-style-type: none;
-	margin: 1vw 0 0 0;
+	margin: 1vw 0.8vw 0 0.8vw;
 	padding: 0;
 	min-height: 0;
 }
@@ -319,16 +321,21 @@ body.widget .panel {
 	color: #333;
 	font-size: 3.2vw;
 	font-weight: bold;
-	line-height: 1.15;
+	line-height: 1.2;
+	height: 1.2em;
 	max-width: 100%;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
 .val {
+	display: flex;
+	align-items: center;
+	justify-content: center;
 	font-size: 7.2vw;
 	font-weight: bold;
-	line-height: 1.05;
+	line-height: 1;
+	height: 1em;
 	margin-top: 0.4vw;
 	color: #333;
 }
@@ -340,14 +347,14 @@ body.widget .panel {
 .charging .val { color: teal; }
 .idle .val { color: #888; }
 .plugged .val { color: #333; }
-.stale .val { color: #b36b00; }
+.stale .val { color: #c06000; }
 .val svg {
 	display: block;
-	width: 6vw;
-	height: 6vw;
+	width: 0.8em;
+	height: 0.8em;
 }
 footer, .foot {
-	margin: 0.8vw 0 0 0;
+	margin: 0.8vw 1.8vw 1.2vw 1.8vw;
 	color: #666;
 	font-size: 2.5vw;
 	line-height: 1.25;
@@ -362,8 +369,9 @@ body.compact .header h1 { font-size: 4.4vw; }
 body.compact .header .sub { font-size: 1.8vw; }
 body.compact .val { font-size: 6vw; }
 body.compact .name { font-size: 2.8vw; }
-body.compact .panel { padding: 0.8vw 1vw; }
-body.compact .foot { font-size: 2.2vw; }
+body.compact .top { padding: 0.7vw 1.2vw 0.8vw 1.2vw; }
+body.compact .cards { margin-left: 0.5vw; margin-right: 0.5vw; }
+body.compact .foot { margin-left: 1.2vw; margin-right: 1.2vw; margin-bottom: 0.8vw; font-size: 2.2vw; }
 .options {
 	background: #eeeeee;
 	border-radius: 10px;
@@ -456,7 +464,7 @@ function oev_widget_card_html($data, $opts, $k = ''){
 	$when = ($opts['time'] && !empty($data['updated'])) ? (string)$data['updated'] : '';
 	$class = ($opts['panel'] ? 'configure' : 'widget') . (!empty($opts['compact']) ? ' compact' : '');
 
-	$out = '';
+	$out = '<div class="panel">' . "\n";
 	if ($opts['title'] || $when !== '') {
 		$out .= '<div class="top">' . "\n";
 		if ($opts['title']) {
@@ -466,7 +474,6 @@ function oev_widget_card_html($data, $opts, $k = ''){
 		if ($when !== '') $out .= '<p class="when">' . h($when) . '</p>' . "\n";
 		$out .= '</div>' . "\n";
 	}
-	$out .= '<div class="panel">' . "\n";
 	if ($shown) {
 		$out .= '<ul class="cards grid-' . $cols . '">' . "\n";
 		foreach ($shown as $u) {
@@ -488,6 +495,7 @@ function oev_widget_card_html($data, $opts, $k = ''){
 			} elseif ($st === 'unknown') {
 				$aria = $lab . ', no recent data';
 				$val = '?';
+				$st = 'stale';
 			} else {
 				$aria = $lab . ', not connected';
 				$val = '-';
