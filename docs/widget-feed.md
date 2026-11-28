@@ -7,10 +7,12 @@ program that can fetch a web address. It works from anywhere the site is reachab
 
 ## Make a key
 
-Settings > Users > Widget feed > Make a new widget key. The address with the key is shown **once**; copy it
-into the widget. Only a hash of the key is kept (`openevse.db`, table `widget_keys`, made by
-`collector/setup_auth.php` or on first use), so a lost key cannot be shown again: turn it off and make a new one.
-Turning a key off stops it at once. The widget key is separate from the view-only link and opens only this page.
+Settings > Users > Widget feed > Make a new widget key. Copy the address into the widget. The address stays on
+that page so you can copy it again later, the same way as a view-only link: a hash and an encrypted copy are kept
+(`openevse.db`, table `widget_keys`, made by `collector/setup_auth.php` or on first use). Turning a key off stops
+it at once. The widget key is separate from the view-only link and opens only this page.
+
+Keys made before the encrypted copy was stored still work, but Settings cannot show their address again.
 
 ## What it sends
 
