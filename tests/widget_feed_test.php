@@ -82,7 +82,8 @@ $opts0 = array('cfg' => false, 'title' => true, 'sum' => true, 'time' => true, '
 $html0 = oev_widget_card_html($cdata, $opts0, 'should-not-appear.secret');
 ck('widget view has the OpenEVSE title and no options form', strpos($html0, '<h1>Open<span>EVSE</span></h1>') !== false && strpos($html0, 'id="opts"') === false && strpos($html0, '<script') === false);
 ck('widget view does not put the key in the HTML', strpos($html0, 'should-not-appear') === false && strpos($html0, 'secret') === false);
-ck('charging card shows kW, plugged shows a plug, idle a dash, stale a question mark', strpos($html0, '11.1') !== false && strpos($html0, 'kW') !== false && strpos($html0, 'aria-label="3F, plugged in"') !== false && strpos($html0, 'viewBox="0 0 24 24"') !== false && strpos($html0, 'aria-label="120v, not connected"') !== false && strpos($html0, 'aria-label="2F, no recent data"') !== false && strpos($html0, 'class="card stale"') !== false);
+ck('charging card shows kW, plugged shows a plug, idle a dash, stale a question mark', strpos($html0, '11.1') !== false && strpos($html0, 'kW') !== false && strpos($html0, 'aria-label="3F, plugged in"') !== false && strpos($html0, 'viewBox="0 0 24 24"') !== false && strpos($html0, 'aria-label="120v, not connected"') !== false && strpos($html0, 'aria-label="2F, no recent data"') !== false && strpos($html0, 'class="slidebox card stale"') !== false);
+ck('kW and A sit in a unit line under the number, and each charger is its own slidebox card', strpos($html0, '<span class="num">11.1</span><span class="unit">kW</span>') !== false && substr_count($html0, 'class="slidebox card ') === 6);
 ck('updated time is on the widget', strpos($html0, '4:15 PM') !== false);
 $optsA = $opts0; $optsA['metric'] = 'amps';
 $htmlA = oev_widget_card_html($cdata, $optsA, '');
