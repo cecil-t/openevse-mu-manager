@@ -284,7 +284,7 @@ $CAN = oev_can_control();   // false: view only (no popups that change things)
 	<div class="pt">Service level</div>
 	<div class="pn" style="margin-top:0">This setting should not normally need to be adjusted.</div>
 	<form method="post" action="action.php"><?=$hidden?><input type="hidden" name="action" value="level">
-	<span class="pf">Level: <select name="value"><?php foreach (array('A'=>'Auto', '1'=>'L1', '2'=>'L2') as $k => $v) echo '<option value="' . $k . '"' . ((!empty($e['autolevel']) ? 'A' : (string)$e['level']) === (string)$k ? ' selected' : '') . '>' . $v . '</option>'; ?></select> <?=$sbtn?></span></form><div class="pclose"><a href="javascript:void(0);" onclick="closePop(this)">Close</a></div>
+	<span class="pf">Level: <select name="value"><?php foreach (array('A'=>'Auto', '1'=>'L1', '2'=>'L2') as $k => $v) echo '<option value="' . $k . '"' . (((($e['autolevel'] ?? '') === 'Auto') ? 'A' : (string)$e['level']) === (string)$k ? ' selected' : '') . '>' . $v . '</option>'; ?></select> <?=$sbtn?></span></form><div class="pclose"><a href="javascript:void(0);" onclick="closePop(this)">Close</a></div>
 </div></div>
 <form id="f_prompt" method="post" action="action.php" style="display:none"><?=$hidden?><input type="hidden" name="action" id="p_action"><input type="hidden" name="value" id="p_value"></form>
 

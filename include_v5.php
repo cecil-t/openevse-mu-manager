@@ -250,9 +250,14 @@ function evse_status($unit, $full = true, $pre_status = null){
 	$e['max_current'] = isset($s['max_current']) ? (int)$s['max_current'] : 0;
 	$e['uptime']      = isset($s['uptime']) ? (int)$s['uptime'] : null;   // WiFi module uptime, seconds
 
-	// service level: status has the live level, config 'service' 0=auto 1=L1 2=L2
+	// service level: /status has the live L1/L2. Auto vs Manual: evse_service_autolevel()
 	$e['level']     = !empty($s['service_level']) ? (int)$s['service_level'] : 2;
-	$e['autolevel'] = (isset($c['service']) && (int)$c['service'] == 0) ? 'Auto' : 'Manual';
+	$svc = array_key_exists('service', $c) ? $c['service'] : null;
+	$e['autolevel'] = evse_service_autolevel($svc);
+	if ($e['autolevel'] === 'Manual') {
+		$ge_hex = evse_ge_flags_hex(rapi($unit, '$GE'));
+		if ($ge_hex !== null) $e['autolevel'] = evse_service_autolevel($svc, $ge_hex);
+	}
 	// voltage: override / voltmeter / assumed for the level (volts_lib.php); v5's 'voltage'
 	// is only a reading while charging (it is a 240 default until v5 reads $GG)
 	list($e['volts'], $e['volts_src']) = evse_volts_info($unit, $e['level'], ((int)$s['state'] == 3 && isset($s['voltage'])) ? $s['voltage'] : null);
