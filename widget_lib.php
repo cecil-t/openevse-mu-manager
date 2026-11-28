@@ -21,18 +21,27 @@ require_once __DIR__ . '/util_lib.php';      // oev_sess_ro()
 define('OEV_WIDGET_STALE', 90);              // seconds: a unit (or the heartbeat) older than this shows as unknown
 
 function oev_widget_table($db){
-	$db->exec('CREATE TABLE IF NOT EXISTS widget_keys (id INTEGER PRIMARY KEY, selector TEXT NOT NULL UNIQUE, token_hash TEXT NOT NULL, label TEXT, created_at INTEGER, created_by INTEGER, revoked_at INTEGER, last_used_at INTEGER)');
+	$db->exec('CREATE TABLE IF NOT EXISTS widget_keys (id INTEGER PRIMARY KEY, selector TEXT NOT NULL UNIQUE, token_hash TEXT NOT NULL, token_enc TEXT, label TEXT, created_at INTEGER, created_by INTEGER, revoked_at INTEGER, last_used_at INTEGER)');
+	$cols = array_column($db->query('PRAGMA table_info(widget_keys)')->fetchAll(), 'name');
+	if (!in_array('token_enc', $cols, true)) $db->exec('ALTER TABLE widget_keys ADD COLUMN token_enc TEXT');   // older tables: hash only; those keys still work, the address just cannot be shown again
 }
-// makes a key and stores only its hash; the returned key is never stored, so show it once
+// makes a key and stores its hash and an encrypted copy (same pattern as public_links), so Settings can show the address again
 function oev_widget_mint($db, $label, $uid){
 	oev_widget_table($db);
 	list($sel, $val) = oev_new_token();
-	$db->prepare('INSERT INTO widget_keys (selector, token_hash, label, created_at, created_by) VALUES (?,?,?,?,?)')->execute(array($sel, hash('sha256', $val), oev_widget_cut($label !== '' ? $label : 'Widget', 60), time(), $uid));
-	return "$sel.$val";
+	$tok = "$sel.$val";
+	$db->prepare('INSERT INTO widget_keys (selector, token_hash, token_enc, label, created_at, created_by) VALUES (?,?,?,?,?,?)')->execute(array($sel, hash('sha256', $val), oev_enc($tok), oev_widget_cut($label !== '' ? $label : 'Widget', 60), time(), $uid));
+	return $tok;
 }
 function oev_widget_cut($s, $n){ return strlen($s) > $n ? substr($s, 0, $n) : $s; }   // no mbstring on the web PHP
 function oev_widget_revoke($db, $id){ oev_widget_table($db); $db->prepare('UPDATE widget_keys SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL')->execute(array(time(), (int)$id)); }
-function oev_widget_keys($db){ oev_widget_table($db); return $db->query('SELECT id, label, created_at, last_used_at FROM widget_keys WHERE revoked_at IS NULL ORDER BY id')->fetchAll(); }
+function oev_widget_keys($db){ oev_widget_table($db); return $db->query('SELECT id, label, created_at, last_used_at, token_enc FROM widget_keys WHERE revoked_at IS NULL ORDER BY id')->fetchAll(); }
+// the stored key from token_enc, or '' if this row predates the encrypted copy (the key still works; Settings just cannot show it)
+function oev_widget_token($row){
+	if (!is_array($row) || empty($row['token_enc'])) return '';
+	$t = oev_dec($row['token_enc']);
+	return oev_split_token($t) ? $t : '';
+}
 // the key row if the key is good and not turned off, else null. Reads on a read-only connection; the
 // "last used" time is refreshed at most once an hour and never blocks the feed.
 function oev_widget_check($k){

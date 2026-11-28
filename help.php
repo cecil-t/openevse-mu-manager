@@ -132,7 +132,7 @@ $NS = oev_host_suggest($NU); $NV = array_values(array_filter($NU, 'oev_unit_visi
 <li>A login can be limited to some load groups. Units not in a group are only shown to logins that see all groups.</li>
 <li>You stay logged in on each device until you log out (Account). Change your name, email address and password there too. Your email address is your login and where your notification emails go.</li>
 <li>A view-only link (Settings) lets anyone with the link see what is happening right now (the home page and each unit's live status) without a login. It shows no session reports, graphs, history or logs. Turn it off at any time.</li>
-<li>A widget feed key (Settings) gives a phone home-screen widget a small read-only page with each unit's name, charging, plugged in or idle, and the kW. It is shown only once when you make it, it is separate from the view-only link, and you can turn it off at any time.</li>
+<li>A widget feed key (Settings) gives a phone home-screen widget a small read-only page with each unit's name, charging, plugged in or idle, and the kW. You can copy the address again later, it is separate from the view-only link, and you can turn it off at any time.</li>
 <li>Your initials in the circle at the top right open a menu: Home, Session Reports, Account, Help, and Log out. Admins also get Settings, Unit List / Info (each unit's network and firmware details, with a CSV download) and System status.</li>
 </ul>
 <?php if (oev_is_admin()) { ?>

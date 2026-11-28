@@ -31,7 +31,7 @@ CREATE TABLE IF NOT EXISTS user_groups (user_id INTEGER NOT NULL, group_id INTEG
 CREATE TABLE IF NOT EXISTS auth_tokens (id INTEGER PRIMARY KEY, selector TEXT NOT NULL UNIQUE, token_hash TEXT NOT NULL, user_id INTEGER NOT NULL, created_at INTEGER, last_used_at INTEGER, agent TEXT);
 CREATE TABLE IF NOT EXISTS login_fails (ip TEXT, email TEXT, ts INTEGER);
 CREATE TABLE IF NOT EXISTS public_links (id INTEGER PRIMARY KEY, selector TEXT NOT NULL UNIQUE, token_hash TEXT NOT NULL, token_enc TEXT, label TEXT, created_at INTEGER, created_by INTEGER, revoked_at INTEGER, last_used_at INTEGER);
-CREATE TABLE IF NOT EXISTS widget_keys (id INTEGER PRIMARY KEY, selector TEXT NOT NULL UNIQUE, token_hash TEXT NOT NULL, label TEXT, created_at INTEGER, created_by INTEGER, revoked_at INTEGER, last_used_at INTEGER);
+CREATE TABLE IF NOT EXISTS widget_keys (id INTEGER PRIMARY KEY, selector TEXT NOT NULL UNIQUE, token_hash TEXT NOT NULL, token_enc TEXT, label TEXT, created_at INTEGER, created_by INTEGER, revoked_at INTEGER, last_used_at INTEGER);
 CREATE TABLE IF NOT EXISTS jobs (id INTEGER PRIMARY KEY, kind TEXT NOT NULL, unit_id INTEGER, arg TEXT, created_at INTEGER, created_by INTEGER, status TEXT DEFAULT 'queued', msg TEXT, done_at INTEGER);
 CREATE TABLE IF NOT EXISTS reminders (id INTEGER PRIMARY KEY, unit_id INTEGER NOT NULL, at_time TEXT NOT NULL, extra_to TEXT, enabled INTEGER DEFAULT 1);");
 $cols = array_column($db->query('PRAGMA table_info(evses)')->fetchAll(), 'name');
@@ -44,6 +44,8 @@ foreach (oev_users_stop_cols($db) as $c) echo "users.$c added\n";   // Charging 
 if (oev_unit_notify_table($db)) echo "user_unit_notify ready\n";   // per-unit Your notifications (empty: everyone uses their account default)
 if (oev_reminders_own_cols($db)) echo "reminders.user_id added\n";
 if (function_exists("oev_reminders_days_col") && oev_reminders_days_col($db)) echo "reminders.days added\n";
+$wk = array_column($db->query('PRAGMA table_info(widget_keys)')->fetchAll(), 'name');
+if (!in_array('token_enc', $wk, true)) { $db->exec('ALTER TABLE widget_keys ADD COLUMN token_enc TEXT'); echo "widget_keys.token_enc added\n"; }
 $rm = oev_reminders_migrate_owners($db);
 if ($rm["assigned"]) echo "reminders owned: {$rm["assigned"]}\n";
 if ($rm["unresolved"]) echo "reminders unresolved: " . count($rm["unresolved"]) . "\n";

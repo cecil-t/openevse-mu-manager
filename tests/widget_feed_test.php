@@ -2,7 +2,7 @@
 // php tests/widget_feed_test.php - the home-screen widget feed (widget/feed.php, widget_lib.php).
 // 1) the numbers (synthetic heartbeat), 2) the real feed over HTTP on an empty copy of the app with a throwaway key
 // and synthetic units: key checks, https only, GET only, no cookie / redirect, nothing private in the answer,
-// 3) Settings: make a key (shown once, only its hash kept) and turn it off. No real data, no live database.
+// 3) Settings: make a key, show the address again later, turn it off. No real data, no live database.
 $f = 0; function ck($n, $ok){ global $f; if (!$ok) $f++; echo ($ok ? 'PASS ' : 'FAIL ') . $n . "\n"; }
 $php = PHP_BINARY; $app = dirname(__DIR__);
 
@@ -66,6 +66,17 @@ exec('cd / && printf "fixture-pass-123\n" | OEV_ADMIN_EMAIL=admin@example.invali
 ck('fixture: setup_auth ran', $rc === 0);
 $cfg = new PDO('sqlite:' . "$site/data/openevse.db"); $cfg->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 ck('setup_auth makes the widget_keys table', (int)$cfg->query("SELECT count(*) FROM sqlite_master WHERE name = 'widget_keys'")->fetchColumn() === 1);
+ck('setup_auth includes token_enc', in_array('token_enc', array_column($cfg->query('PRAGMA table_info(widget_keys)')->fetchAll(), 'name'), true));
+
+/* table missing token_enc is healed, and existing hash-only rows are left alone */
+$healdb = new PDO('sqlite::memory:'); $healdb->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+$healdb->exec("CREATE TABLE widget_keys (id INTEGER PRIMARY KEY, selector TEXT NOT NULL UNIQUE, token_hash TEXT NOT NULL, label TEXT, created_at INTEGER, created_by INTEGER, revoked_at INTEGER, last_used_at INTEGER)");
+$healdb->exec("INSERT INTO widget_keys (selector, token_hash, label, created_at) VALUES ('abcdef0123456789', 'hash', 'old', 1)");
+oev_widget_table($healdb);
+$colsH = array_column($healdb->query('PRAGMA table_info(widget_keys)')->fetchAll(), 'name');
+ck('oev_widget_table adds token_enc to an older table', in_array('token_enc', $colsH, true));
+ck('healing leaves the existing row in place', (int)$healdb->query("SELECT count(*) FROM widget_keys WHERE selector = 'abcdef0123456789' AND token_enc IS NULL")->fetchColumn() === 1);
+
 $cfg->exec("INSERT INTO load_groups (id, name, max_load) VALUES (1, 'Fixture group', 48)");
 foreach (array(array(1, 'Fixture: Bay 1', 1), array(2, 'Fixture: Bay 2 120v', null), array(3, 'Fixture: Bay 3', 1)) as $r)
 	$cfg->prepare('INSERT INTO evses (id, name, evseurl, breaker, username, password, enabled, loadgroupid) VALUES (?, ?, ?, 40, ?, ?, 1, ?)')->execute(array($r[0], $r[1], 'http://192.0.2.' . (50 + $r[0]) . '/', 'fixtureuser', 'fixture-secret-pw', $r[2]));
@@ -84,7 +95,10 @@ $mk = function($label) use ($php, $site){ return trim(shell_exec('cd / && ' . es
 $key = $mk('Fixture phone');
 ck('a key looks like selector.validator', preg_match('/^[a-f0-9]{16}\.[a-f0-9]{48}$/', $key) === 1);
 $row = $cfg->query('SELECT * FROM widget_keys ORDER BY id DESC LIMIT 1')->fetch(PDO::FETCH_ASSOC);
-ck('only the hash is stored, the key itself is not in the database', $row['token_hash'] === hash('sha256', explode('.', $key)[1]) && strpos(json_encode($row), explode('.', $key)[1]) === false);
+ck('hash and encrypted copy are stored; the key itself is not in the clear', $row['token_hash'] === hash('sha256', explode('.', $key)[1]) && !empty($row['token_enc']) && strpos(json_encode($row), explode('.', $key)[1]) === false);
+// this process loaded widget_lib.php from the source tree, so oev_dec would use the wrong key file; check in a child that loads the fixture site
+$dec = trim(shell_exec('cd / && ' . escapeshellarg($php) . ' -r ' . escapeshellarg('require ' . var_export("$site/widget_lib.php", true) . '; $d=oev_db(); $r=$d->query("SELECT * FROM widget_keys ORDER BY id DESC LIMIT 1")->fetch(PDO::FETCH_ASSOC); echo (oev_widget_token($r) === ' . var_export($key, true) . ') ? "match" : "no";')));
+ck('the encrypted copy decrypts to the key', $dec === 'match');
 
 $port = 18700 + getmypid() % 1000;
 $srv = proc_open('exec ' . escapeshellarg($php) . " -S 127.0.0.1:$port -t " . escapeshellarg($site), array(1 => array('file', '/dev/null', 'w'), 2 => array('file', "$base/server.log", 'w')), $pipes);
@@ -125,9 +139,18 @@ ck('last used is stamped on first use', $lu0 > 0);
 // the units are never called: every fixture address (192.0.2.x) is unreachable, a unit read would take seconds
 $t0 = microtime(true); list($c) = $get('/widget/feed.php?k=' . $key); ck('feed answers fast with every unit address unreachable (it never calls a unit)', $c === 200 && microtime(true) - $t0 < 1.5);
 $cfg->prepare('UPDATE widget_keys SET revoked_at = ? WHERE selector = ?')->execute(array(time(), explode('.', $key)[0]));
-list($c, , $b) = $get('/widget/feed.php?k=' . $key); ck('key turned off: 403 at once', $c === 403);
+list($c, , $b) = $get('/widget/feed.php?k=' . $key); ck('SQL-revoked key: 403 at once', $c === 403);
 
-/* ---------- 3) Settings: make a key (shown once), turn it off ---------- */
+/* ---------- 2b) a key made the old way (hash only, no encrypted copy) still works ---------- */
+$leg = $mk('Legacy phone');
+$lsel = explode('.', $leg)[0];
+$cfg->prepare('UPDATE widget_keys SET token_enc = NULL WHERE selector = ?')->execute(array($lsel));
+$rowL = $cfg->query('SELECT * FROM widget_keys WHERE selector = ' . $cfg->quote($lsel))->fetch(PDO::FETCH_ASSOC);
+ck('a hash-only row has no token to show', ($rowL['token_enc'] === null || $rowL['token_enc'] === '') && oev_widget_token($rowL) === '');
+list($c, , $b) = $get('/widget/feed.php?k=' . $leg); ck('a hash-only key still opens the feed', $c === 200 && json_decode($b, true)['ok'] === true);
+
+/* ---------- 3) Settings: make a key, show the address again later, turn it off ---------- */
+
 $jar = "$base/jar.txt";
 $curl = function($url, $post = null, $follow = false) use ($jar, $port){
 	$ch = curl_init("http://127.0.0.1:$port$url"); curl_setopt_array($ch, array(CURLOPT_RETURNTRANSFER => true, CURLOPT_COOKIEJAR => $jar, CURLOPT_COOKIEFILE => $jar, CURLOPT_FOLLOWLOCATION => $follow, CURLOPT_TIMEOUT => 20, CURLOPT_HTTPHEADER => array('X-Forwarded-Proto: https'), CURLOPT_HEADER => true));
@@ -140,22 +163,29 @@ list(, , $lg) = $curl('/login.php');
 list($c) = $curl('/login.php', array('csrf' => $csrf($lg), 'email' => 'admin@example.invalid', 'password' => 'fixture-pass-123', 'next' => './'));
 ck('fixture admin logs in', $c === 303);
 list($c, , $pg) = $curl('/settings.php?s=users');
-ck('Settings > Users shows the Widget feed section, no keys yet (the old one is turned off)', $c === 200 && strpos($pg, 'id="widget"') !== false && strpos($pg, 'No widget keys yet.') !== false);
+ck('Settings > Users shows the Widget feed section', $c === 200 && strpos($pg, 'id="widget"') !== false);
+ck('a hash-only key is listed, but its address is not shown', strpos($pg, 'Legacy phone') !== false && strpos($pg, 'made before the address could be shown') !== false && strpos($pg, explode('.', $leg)[1]) === false);
 list($c, $h, $pg) = $curl('/settings.php?s=users', array('csrf' => $csrf($pg), 'a' => 'widget_add', 'label' => 'Fixture <b>phone</b>'));
-ck('making a key answers 200 (no redirect, so the key can be shown once)', $c === 200 && stripos($h, 'location:') === false);
+ck('making a key redirects back to Settings, like a view-only link', $c === 303 && stripos($h, 'settings.php?s=users') !== false);
+list($c, , $pg) = $curl('/settings.php?s=users');
 preg_match('~widget/feed\.php\?k=([a-f0-9]{16}\.[a-f0-9]{48})~', $pg, $m); $key2 = $m[1] ?? '';
-ck('the new address is on that page once', $key2 !== '' && substr_count($pg, explode('.', $key2)[1]) >= 2 && strpos($pg, 'will not be shown again') !== false);   // text + the Copy button's value
+ck('the new address is on the Settings page', $c === 200 && $key2 !== '' && substr_count($pg, explode('.', $key2)[1]) >= 2);   // the shown address and the Copy button's value
 ck('the label is escaped', strpos($pg, 'Fixture &lt;b&gt;phone&lt;/b&gt;') !== false && strpos($pg, 'Fixture <b>phone</b>') === false);
 list($c, , $b) = $get('/widget/feed.php?k=' . $key2); ck('the new key works', $c === 200 && json_decode($b, true)['ok'] === true);
 list(, , $pg2) = $curl('/settings.php?s=users');
-ck('reloading Settings does not show the key again', strpos($pg2, explode('.', $key2)[1]) === false && strpos($pg2, 'Fixture &lt;b&gt;phone&lt;/b&gt;') !== false);
-ck('hash only in the database', strpos(json_encode($cfg->query('SELECT * FROM widget_keys')->fetchAll(PDO::FETCH_ASSOC)), explode('.', $key2)[1]) === false);
-preg_match('~name="a" value="widget_revoke"><input type="hidden" name="id" value="(\d+)"~', $pg2, $m); $wid = $m[1] ?? '';
-list($c, $h) = $curl('/settings.php?s=users', array('csrf' => $csrf($pg2), 'a' => 'widget_revoke', 'id' => $wid));
+ck('reloading Settings still shows the address', strpos($pg2, explode('.', $key2)[1]) !== false && strpos($pg2, 'Fixture &lt;b&gt;phone&lt;/b&gt;') !== false);
+ck('the key itself is not stored in the clear', strpos(json_encode($cfg->query('SELECT * FROM widget_keys')->fetchAll(PDO::FETCH_ASSOC)), explode('.', $key2)[1]) === false);
+$cfg = null;   // drop any write connection first, or Settings cannot update the database (SQLite lock)
+$ro = new PDO('sqlite:' . "$site/data/openevse.db", null, null, array(PDO::SQLITE_ATTR_OPEN_FLAGS => PDO::SQLITE_OPEN_READONLY, PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION));
+$st = $ro->prepare('SELECT id FROM widget_keys WHERE selector = ? AND revoked_at IS NULL'); $st->execute(array(explode('.', $key2)[0])); $wid = $st->fetchColumn(); $st = null; $ro = null;
+ck('the new key has a row to turn off', $wid !== false && $wid !== '');
+list($c, $h) = $curl('/settings.php?s=users', array('csrf' => $csrf($pg2), 'a' => 'widget_revoke', 'id' => (string)$wid));
 ck('Turn off answers with a redirect back to Settings', $c === 303 && stripos($h, 'settings.php?s=users') !== false);
-list($c) = $get('/widget/feed.php?k=' . $key2); ck('turned-off key: 403 at once', $c === 403);
+list($c) = $get('/widget/feed.php?k=' . $key2); ck('Settings-revoked key: 403 at once', $c === 403);
 list($c) = $curl('/settings.php?s=users', array('a' => 'widget_add', 'label' => 'no csrf')); ck('making a key without the CSRF token is refused', $c >= 400);
-$n = (int)$cfg->query("SELECT count(*) FROM widget_keys WHERE label = 'no csrf'")->fetchColumn(); ck('no key was made without CSRF', $n === 0);
+$ro = new PDO('sqlite:' . "$site/data/openevse.db", null, null, array(PDO::SQLITE_ATTR_OPEN_FLAGS => PDO::SQLITE_OPEN_READONLY, PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION));
+$n = (int)$ro->query("SELECT count(*) FROM widget_keys WHERE label = 'no csrf'")->fetchColumn(); $ro = null;
+ck('no key was made without CSRF', $n === 0);
 file_put_contents("$base/settings_users.html", $pg2);   // for the validator check (not a test)
 
 proc_terminate($srv); proc_close($srv);
