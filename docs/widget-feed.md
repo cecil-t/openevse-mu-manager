@@ -1,16 +1,36 @@
-# Widget feed
+# Home-screen widget
 
-A small read-only JSON page for a phone home-screen widget (for example the Android app KWGT), or any
-program that can fetch a web address. It works from anywhere the site is reachable, with no login and no VPN.
+A small read-only HTML card page, and a JSON feed, for a phone home-screen widget, or any program that can
+open or fetch a web address. Both work from anywhere the site is reachable, with no login and no VPN, and
+they share the same widget key.
+
+`https://your-site/widget/card.php?k=<widget key>`
 
 `https://your-site/widget/feed.php?k=<widget key>`
+
+## Card page
+
+`widget/card.php` is the page to point a home-screen widget at. It is server-rendered HTML (it does not need
+JavaScript). It uses the same MU Manager look (Arial, the circuit background, the OpenEVSE title) and shows
+one card per charger: kW in teal when charging, a plug icon when plugged in and idle, a gray dash when not
+connected, and an amber question mark when the reading is stale. A footer line summarizes only the chargers
+on the widget, and a small time shows when the heartbeat was last written.
+
+Open the address in a browser to change options (title, summary, updated time, kW or amps, compact layout,
+columns and rows, and a checkbox per charger). Submit the form; the choices become query parameters on the
+same address, which is what you paste into the widget app. Set `opts=0` (or choose "Hide this panel") so the
+widget shows only the cards. The columns × rows size caps how many chargers are shown, so the cards stay
+readable: the first N selected are used, and the options panel (and the summary, when some are left off)
+says so. The page works without JavaScript; a small script only disables extra charger checkboxes once the
+cap is reached.
+
 
 ## Make a key
 
 Settings > Users > Widget feed > Make a new widget key. Copy the address into the widget. The address stays on
 that page so you can copy it again later, the same way as a view-only link: a hash and an encrypted copy are kept
 (`openevse.db`, table `widget_keys`, made by `collector/setup_auth.php` or on first use). Turning a key off stops
-it at once. The widget key is separate from the view-only link and opens only this page.
+it at once. The widget key is separate from the view-only link and opens only the card page and the JSON feed.
 
 Keys made before the encrypted copy was stored still work, but Settings cannot show their address again.
 
@@ -39,5 +59,5 @@ The load balancer's heartbeat (`loadbalancer/run/heartbeat.json`, rewritten ever
 page. The feed never calls a unit. If the heartbeat, or one unit's check-in, is older than 90 seconds, that unit is
 `unknown` (and `stale` is `true` for the whole feed) instead of showing old numbers as live.
 
-Files: `widget/feed.php`, `widget_lib.php` (blocked from the web like the other libraries), the Widget feed section in
-`settings.php`, and the `widget_keys` table. Test: `php tests/widget_feed_test.php`.
+Files: `widget/card.php`, `widget/feed.php`, `widget_lib.php` (blocked from the web like the other libraries), the
+Home-screen widget section in `settings.php`, and the `widget_keys` table. Test: `php tests/widget_feed_test.php`.

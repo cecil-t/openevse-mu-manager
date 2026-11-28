@@ -1,8 +1,8 @@
 <?php
-// php tests/widget_feed_test.php - the home-screen widget feed (widget/feed.php, widget_lib.php).
+// php tests/widget_feed_test.php - the home-screen widget feed and card (widget/feed.php, widget/card.php, widget_lib.php).
 // 1) the numbers (synthetic heartbeat), 2) the real feed over HTTP on an empty copy of the app with a throwaway key
 // and synthetic units: key checks, https only, GET only, no cookie / redirect, nothing private in the answer,
-// 3) Settings: make a key, show the address again later, turn it off. No real data, no live database.
+// 3) the HTML card page (same key, options, size cap, validators), 4) Settings: make a key, show the address again later, turn it off. No real data, no live database.
 $f = 0; function ck($n, $ok){ global $f; if (!$ok) $f++; echo ($ok ? 'PASS ' : 'FAIL ') . $n . "\n"; }
 $php = PHP_BINARY; $app = dirname(__DIR__);
 
@@ -54,6 +54,46 @@ $d = oev_widget_build(array(array('id' => 8, 'name' => 'NoLevel')), $hb(array($e
 ck('no level, no logger volts: 240 V', $d['u']['u8']['kw'] === 2.4);
 $js = json_encode(oev_widget_build($units, $hb(array($e(1, 3, true, 46.3)), array()), $ust));
 ck('json is ASCII (emoji escaped, safe for any reader)', preg_match('/^[\x20-\x7e]*$/', $js) === 1 && json_decode($js, true)['ok'] === true);
+
+$labu = array(
+	array('id' => 4, 'label' => '1F', 'status' => 'idle', 'kw' => 0, 'amps' => 0),
+	array('id' => 2, 'label' => '120v', 'status' => 'idle', 'kw' => 0, 'amps' => 0),
+	array('id' => 5, 'label' => '2F', 'status' => 'unknown', 'kw' => null, 'amps' => null),
+	array('id' => 3, 'label' => '3F', 'status' => 'plugged', 'kw' => 0, 'amps' => 0),
+	array('id' => 1, 'label' => '3R', 'status' => 'charging', 'kw' => 11.1, 'amps' => 46.3),
+	array('id' => 9, 'label' => 'Extra', 'status' => 'idle', 'kw' => 0, 'amps' => 0),
+);
+ck('card order is 3R, 120v, 3F, 2F, 1F, then others', array_column(oev_widget_card_sort($labu), 'label') === array('3R', '120v', '3F', '2F', '1F', 'Extra'));
+$allon = array('selected' => array(4=>true,2=>true,5=>true,3=>true,1=>true,9=>true), 'cap' => 8);
+list($shown, $chosen, $omitted) = oev_widget_card_pick($labu, $allon);
+ck('default 4x2 cap of 8 keeps all six selected chargers', count($shown) === 6 && $omitted === 0 && $shown[0]['label'] === '3R' && $shown[5]['label'] === 'Extra');
+$cap4 = $allon; $cap4['cap'] = 4;
+list($shown, $chosen, $omitted) = oev_widget_card_pick($labu, $cap4);
+ck('2x2 cap keeps the first four selected in card order', array_column($shown, 'label') === array('3R', '120v', '3F', '2F') && $omitted === 2 && count($chosen) === 6);
+$some = array('selected' => array(4=>true,2=>false,5=>false,3=>true,1=>true,9=>false), 'cap' => 4);
+list($shown, $chosen, $omitted) = oev_widget_card_pick($labu, $some);
+ck('unchecked chargers are left out of the widget and the cap count', array_column($shown, 'label') === array('3R', '3F', '1F') && $omitted === 0 && count($chosen) === 3);
+ck('summary counts only included chargers', oev_widget_card_tally($shown, false) === '1 vehicle charging, 11.1 kW · 1 plugged in');
+ck('empty selection has a clear summary', oev_widget_card_tally(array(), false) === 'No chargers selected');
+ck('stale summary ignores old numbers', oev_widget_card_tally($shown, true) === 'No recent data');
+
+$cdata = array('ok' => true, 'stale' => false, 'updated' => '4:15 PM', 'units' => $labu);
+$opts0 = array('cfg' => false, 'title' => true, 'sum' => true, 'time' => true, 'compact' => false, 'metric' => 'kw', 'cols' => 4, 'rows' => 2, 'cap' => 8, 'panel' => false, 'selected' => $allon['selected']);
+$html0 = oev_widget_card_html($cdata, $opts0, 'should-not-appear.secret');
+ck('widget view has the OpenEVSE title and no options form', strpos($html0, '<h1>Open<span>EVSE</span></h1>') !== false && strpos($html0, 'id="opts"') === false && strpos($html0, '<script') === false);
+ck('widget view does not put the key in the HTML', strpos($html0, 'should-not-appear') === false && strpos($html0, 'secret') === false);
+ck('charging card shows kW, plugged shows a plug, idle a dash, stale a question mark', strpos($html0, '11.1') !== false && strpos($html0, 'kW') !== false && strpos($html0, 'aria-label="3F, plugged in"') !== false && strpos($html0, 'viewBox="0 0 24 24"') !== false && strpos($html0, 'aria-label="120v, not connected"') !== false && strpos($html0, 'aria-label="2F, no recent data"') !== false);
+ck('updated time is on the widget', strpos($html0, '4:15 PM') !== false);
+$optsA = $opts0; $optsA['metric'] = 'amps';
+$htmlA = oev_widget_card_html($cdata, $optsA, '');
+ck('amps option shows amps instead of kW for charging', strpos($htmlA, 'aria-label="3R, charging 46.3 A"') !== false && strpos($htmlA, 'aria-label="3R, charging 11.1 kW"') === false && strpos($htmlA, '>A</span>') !== false);
+$optsC = $opts0; $optsC['cap'] = 2; $optsC['cols'] = 2; $optsC['rows'] = 1; $optsC['panel'] = true; $optsC['cfg'] = true;
+$htmlC = oev_widget_card_html($cdata, $optsC, 'abc');
+ck('size cap note is in the options panel and the summary', strpos($htmlC, 'left off so the cards stay readable') !== false && strpos($htmlC, 'showing 2 of 6 selected') !== false);
+ck('cap leaves Extra and later chargers off the card row', strpos($htmlC, 'aria-label="3R, charging 11.1 kW"') !== false && strpos($htmlC, 'aria-label="120v, not connected"') !== false && strpos($htmlC, 'aria-label="3F, plugged in"') === false);
+ck('options form keeps the key as a hidden field and lists every charger', strpos($htmlC, 'name="k" value="abc"') !== false && strpos($htmlC, 'name="u9"') !== false && strpos($htmlC, 'Chargers to include') !== false);
+ck('options form is GET and has no login cookie language', strpos($htmlC, 'method="get"') !== false && strpos($htmlC, 'Set-Cookie') === false);
+
 
 /* ---------- 2) the real feed over HTTP ---------- */
 $base = sys_get_temp_dir() . '/oev_widget_' . getmypid(); $site = "$base/site";
@@ -138,6 +178,53 @@ $lu0 = (int)$cfg->query('SELECT last_used_at FROM widget_keys WHERE selector = '
 ck('last used is stamped on first use', $lu0 > 0);
 // the units are never called: every fixture address (192.0.2.x) is unreachable, a unit read would take seconds
 $t0 = microtime(true); list($c) = $get('/widget/feed.php?k=' . $key); ck('feed answers fast with every unit address unreachable (it never calls a unit)', $c === 200 && microtime(true) - $t0 < 1.5);
+
+/* ---------- 3) the HTML card over HTTP (same fixture, same key) ---------- */
+list($c, $h, $b) = $get('/widget/card.php?k=' . $key . '&opts=0');
+ck('card, good key, hidden options: 200 HTML', $c === 200 && stripos($h, 'text/html') !== false && strpos($b, '<!DOCTYPE html>') !== false && strpos($b, 'id="opts"') === false);
+ck('card: no cookie, no redirect', stripos($h, 'set-cookie') === false && stripos($h, 'location:') === false);
+ck('card headers: no-store, no-referrer, noindex, refresh', stripos($h, 'cache-control: no-store') !== false && stripos($h, 'referrer-policy: no-referrer') !== false && stripos($h, 'x-robots-tag: noindex') !== false && preg_match('/^refresh:\\s*60\\b/mi', $h) === 1);
+ck('card shows the fixture units and summary', strpos($b, 'Bay 1') !== false && strpos($b, '11.1') !== false && strpos($b, 'Open<span>EVSE</span>') !== false);
+foreach (array('192.0.2', 'fixtureuser', 'fixture-secret-pw', 'evseurl', 'password', explode('.', $key)[1], 'token', 'secret') as $bad) ck("card body has nothing private: no '$bad'", stripos($b, $bad) === false);
+list($c, , $b403) = $get('/widget/card.php'); ck('card, no key: 403 HTML, one plain answer', $c === 403 && strpos($b403, 'Not allowed') !== false && strpos($b403, '<!DOCTYPE html>') !== false && strpos($b403, 'id="opts"') === false);
+list($c, , $b403b) = $get('/widget/card.php?k=' . substr($key, 0, 16) . '.' . str_repeat('0', 48)); ck('card, wrong key: 403, same answer', $c === 403 && $b403b === $b403);
+list($c, , $bhttp) = $get('/widget/card.php?k=' . $key . '&opts=0', array()); ck('card, plain http: 403, key not honoured', $c === 403 && stripos($bhttp, 'https') !== false && strpos($bhttp, 'Bay 1') === false);
+list($c, $h) = $get('/widget/card.php?k=' . $key, array('X-Forwarded-Proto: https'), 'POST'); ck('card POST: 405', $c === 405 && stripos($h, 'allow: GET, HEAD') !== false);
+list($c, $h, $b) = $get('/widget/card.php?k=' . $key, array('X-Forwarded-Proto: https'), 'HEAD'); ck('card HEAD: 200', $c === 200 && stripos($h, 'text/html') !== false);
+list($c, , $b) = $get('/widget/card.php?k=' . $key); // default: options panel on
+ck('card, default: options form keeps k and lists chargers', $c === 200 && strpos($b, 'id="opts"') !== false && strpos($b, 'method="get"') !== false && strpos($b, 'name="k"') !== false && strpos($b, 'Chargers to include') !== false && strpos($b, 'name="u1"') !== false);
+list($c, , $b) = $get('/widget/card.php?k=' . $key . '&opts=0&title=0&sum=0&time=0');
+ck('card can hide title, summary and time', $c === 200 && strpos($b, '<h1>') === false && strpos($b, 'class="foot"') === false && strpos($b, 'class="when"') === false && strpos($b, 'Bay 1') !== false);
+list($c, , $b) = $get('/widget/card.php?k=' . $key . '&opts=0&metric=amps');
+ck('card metric=amps shows amps for the charging unit', $c === 200 && strpos($b, '46.3') !== false && strpos($b, '11.1') === false);
+list($c, , $b) = $get('/widget/card.php?k=' . $key . '&opts=0&u1=1&cols=1&rows=1');
+ck('card size cap and per-charger filter: only first selected is shown, summary notes the cap', $c === 200 && strpos($b, 'Bay 1') !== false && strpos($b, 'Bay 2') === false && strpos($b, 'Bay 3') === false && strpos($b, 'showing 1 of 1 selected') === false);
+// u1=1 only is one selected, cap 1, no omitted note. Now cap with all selected:
+list($c, , $b) = $get('/widget/card.php?k=' . $key . '&opts=0&u1=1&u2=1&u3=1&cols=1&rows=1');
+ck('card 1x1 with three selected shows only the first and notes it in the summary', $c === 200 && strpos($b, 'Bay 1') !== false && strpos($b, 'Bay 2') === false && strpos($b, 'Bay 3') === false && strpos($b, 'showing 1 of 3 selected') !== false);
+ck('card 1x1 summary counts only the included charger (one charging, no Bay 2 kW)', strpos($b, '1 vehicle charging, 11.1 kW') !== false && strpos($b, '12.6') === false);
+list($c, , $panel) = $get('/widget/card.php?k=' . $key . '&u1=1&u2=1&u3=1&cols=1&rows=1');
+ck('options panel explains the size cap', $c === 200 && strpos($panel, 'left off so the cards stay readable') !== false && strpos($panel, 'This 1×1 size can show up to 1 charger') !== false);
+
+// W3C Nu HTML and CSS validators: zero messages (errors, warnings or info)
+$java = '/workspace/tools/jre/bin/java'; $vnu = '/workspace/tools/vnu.jar'; $cssjar = '/workspace/tools/css-validator.jar';
+if (is_file($java) && is_file($vnu) && is_file($cssjar)) {
+	foreach (array('widget' => $get('/widget/card.php?k=' . $key . '&opts=0')[2], 'options' => $get('/widget/card.php?k=' . $key . '&u1=1&u2=1&u3=1&cols=1&rows=1')[2], 'denied' => $get('/widget/card.php')[2]) as $name => $html) {
+		$hf = "$base/card-$name.html"; file_put_contents($hf, $html);
+		exec(escapeshellarg($java) . ' -jar ' . escapeshellarg($vnu) . ' --format json --also-check-css ' . escapeshellarg($hf) . ' 2>&1', $vo, $vr); $vres = implode("\n", $vo); $vo = array();
+		$vm = json_decode($vres, true);
+		$nmsg = is_array($vm) && isset($vm['messages']) ? count($vm['messages']) : -1;
+		ck("HTML+CSS Nu validator: zero messages ($name)", $nmsg === 0);
+		if ($nmsg !== 0) echo $vres . "\n";
+	}
+	$cf = "$base/card.css"; file_put_contents($cf, oev_widget_card_css());
+	exec(escapeshellarg($java) . ' -jar ' . escapeshellarg($cssjar) . ' --profile=css3svg --output=json --warning=2 ' . escapeshellarg('file://' . $cf) . ' 2>/dev/null', $co, $cr); $cres = implode("\n", $co);
+	$cv = json_decode($cres, true);
+	$okcss = is_array($cv) && (($cv['cssvalidation']['result']['errorcount'] ?? -1) === 0) && (($cv['cssvalidation']['result']['warningcount'] ?? -1) === 0);
+	ck('W3C CSS validator: zero errors and warnings', $okcss === true);
+	if (!$okcss) echo $cres . "\n";
+} else ck('W3C validators are installed on this machine', false);
+
 $cfg->prepare('UPDATE widget_keys SET revoked_at = ? WHERE selector = ?')->execute(array(time(), explode('.', $key)[0]));
 list($c, , $b) = $get('/widget/feed.php?k=' . $key); ck('SQL-revoked key: 403 at once', $c === 403);
 
@@ -169,7 +256,8 @@ list($c, $h, $pg) = $curl('/settings.php?s=users', array('csrf' => $csrf($pg), '
 ck('making a key redirects back to Settings, like a view-only link', $c === 303 && stripos($h, 'settings.php?s=users') !== false);
 list($c, , $pg) = $curl('/settings.php?s=users');
 preg_match('~widget/feed\.php\?k=([a-f0-9]{16}\.[a-f0-9]{48})~', $pg, $m); $key2 = $m[1] ?? '';
-ck('the new address is on the Settings page', $c === 200 && $key2 !== '' && substr_count($pg, explode('.', $key2)[1]) >= 2);   // the shown address and the Copy button's value
+ck('the new address is on the Settings page', $c === 200 && $key2 !== '' && substr_count($pg, explode('.', $key2)[1]) >= 2);
+ck('Settings shows the card page and the JSON feed', strpos($pg, 'widget/card.php?k=' . $key2) !== false && strpos($pg, 'widget/feed.php?k=' . $key2) !== false);
 ck('the label is escaped', strpos($pg, 'Fixture &lt;b&gt;phone&lt;/b&gt;') !== false && strpos($pg, 'Fixture <b>phone</b>') === false);
 list($c, , $b) = $get('/widget/feed.php?k=' . $key2); ck('the new key works', $c === 200 && json_decode($b, true)['ok'] === true);
 list(, , $pg2) = $curl('/settings.php?s=users');
