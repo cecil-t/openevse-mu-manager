@@ -2,7 +2,7 @@
 /******************************************************************************
  * settings.php - Settings (admins only): OpenEVSE units, load groups,
  * site settings (voltages, temperature, time zone, outgoing email; plug-in reminders until personal ownership is finished),
- * users, view-only links and System status (sys_lib.php). Unit setup that needs the unit itself (Emoncms,
+ * users, view-only links, widget feed keys and System status (sys_lib.php). Unit setup that needs the unit itself (Emoncms,
  * MQTT) is queued in openevse.db `jobs` and done within a minute by
  * collector/jobs.php (root task "OpenEVSE jobs and notifications").
  * Passwords are never shown; blank password fields keep the saved one.
@@ -274,7 +274,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 		back('users', 'Link made. Copy it below and share it.', 'links');
 	}
 	if ($a === 'link_revoke') { $db->prepare('UPDATE public_links SET revoked_at = ? WHERE id = ?')->execute(array(time(), (int)$P('id'))); back('users', 'Link turned off. Anyone using it is shut out now.', 'links'); }
-	back($sec, 'Nothing changed.');
+	/* ---- widget feed keys (widget_lib.php): the key is shown once, on the page this POST answers; only its hash is kept ---- */
+	if ($a === 'widget_add') {
+		require_once __DIR__ . '/widget_lib.php';
+		$WK_NEW = oev_widget_mint($db, $P('label'), $me['id']);
+		header('Cache-Control: no-store');
+	}
+	if ($a === 'widget_revoke') { require_once __DIR__ . '/widget_lib.php'; oev_widget_revoke($db, (int)$P('id')); back('users', 'Widget key turned off. The widget stops updating until you give it a new key.', 'widget'); }
+	if (!isset($WK_NEW)) back($sec, 'Nothing changed.');
 }
 
 /* ======================= PAGE ======================= */
@@ -558,6 +565,21 @@ if ($sec === 'users') {
 		echo '<form method="post" action="settings.php?s=users" style="display:inline" onsubmit="return confirm(\'Turn this link off? Anyone using it will be shut out.\')">' . $CS . '<input type="hidden" name="a" value="link_revoke"><input type="hidden" name="id" value="' . (int)$l['id'] . '"><button type="submit" class="del">Turn off</button></form></div>';
 	}
 	echo '<details class="card"><summary>Make a new link</summary><form method="post" action="settings.php?s=users">' . $CS . '<input type="hidden" name="a" value="link_add"><label>Label (for you)</label><input type="text" name="label" placeholder="e.g. Garage tablet"><button type="submit" class="go">Make link</button></form></details>';
+	/* ---- widget feed (widget_lib.php) ---- */
+	require_once __DIR__ . '/widget_lib.php';
+	echo '<h2 id="widget" style="margin:16px 0 6px">Widget feed</h2>';
+	echo '<div class="note">A small read-only page for a phone home-screen widget (for example KWGT). Its address holds a widget key, so the widget needs no login and works from anywhere. It sends only each unit\'s name, whether it is charging, plugged in or idle, and the kW. No addresses, settings, history or controls, and nobody can press buttons with it. The key is separate from the view-only link and is shown only once, when you make it. Turn a key off and the widget stops at once.</div>';
+	if (isset($WK_NEW)) {
+		$wurl = oev_site_url() . 'widget/feed.php?k=' . $WK_NEW;
+		echo '<div class="msg"><b>Copy this address into your widget now.</b> It is not stored and will not be shown again.<div class="lnk">' . h($wurl) . '</div><button type="button" onclick="cp(this, ' . h(json_encode($wurl)) . ')">Copy address</button></div>';
+	}
+	$wkeys = oev_widget_keys($db);
+	if (!$wkeys) echo '<div class="card">No widget keys yet.</div>';
+	foreach ($wkeys as $w) {
+		echo '<div class="card"><b>' . h($w['label']) . '</b><div class="note">Made ' . oev_v(date('n/j/Y', (int)$w['created_at'])) . ' &middot; last used ' . oev_v(ago($w['last_used_at'])) . '</div>';
+		echo '<form method="post" action="settings.php?s=users" style="display:inline" onsubmit="return confirm(\'Turn this widget key off? The widget will stop updating.\')">' . $CS . '<input type="hidden" name="a" value="widget_revoke"><input type="hidden" name="id" value="' . (int)$w['id'] . '"><button type="submit" class="del">Turn off</button></form></div>';
+	}
+	echo '<details class="card"><summary>Make a new widget key</summary><form method="post" action="settings.php?s=users">' . $CS . '<input type="hidden" name="a" value="widget_add"><label>Label (for you)</label><input type="text" name="label" maxlength="60" placeholder="e.g. Phone widget"><button type="submit" class="go">Make key</button></form></details>';
 	?><script>function cp(b, t){ (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function(){ b.textContent = 'Copied'; }, function(){ prompt('Copy this link:', t); }); }
 function gsx(r){ r.form.querySelector('.gsx').style.display = r.value === 'some' ? '' : 'none'; }
 	function rsx(r){ var f = r.form, a = f.querySelector('input[name=role][value=admin]').checked; f.querySelector('.scx').style.display = a ? 'none' : ''; }   // admins always see all load groups

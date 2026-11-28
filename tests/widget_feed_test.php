@@ -1,0 +1,163 @@
+<?php
+// php tests/widget_feed_test.php - the home-screen widget feed (widget/feed.php, widget_lib.php).
+// 1) the numbers (synthetic heartbeat), 2) the real feed over HTTP on an empty copy of the app with a throwaway key
+// and synthetic units: key checks, https only, GET only, no cookie / redirect, nothing private in the answer,
+// 3) Settings: make a key (shown once, only its hash kept) and turn it off. No real data, no live database.
+$f = 0; function ck($n, $ok){ global $f; if (!$ok) $f++; echo ($ok ? 'PASS ' : 'FAIL ') . $n . "\n"; }
+$php = PHP_BINARY; $app = dirname(__DIR__);
+
+/* ---------- 1) the numbers ---------- */
+require_once $app . '/widget_lib.php';
+$now = time();
+$units = array(
+	array('id' => 1, 'name' => 'Home: Bay 1', 'loadgroupid' => 1, 'volts_override' => null, 'voltmeter' => null),
+	array('id' => 2, 'name' => 'Home: Bay 2 120v', 'loadgroupid' => null, 'volts_override' => null, 'voltmeter' => null),
+	array('id' => 3, 'name' => 'Home: Bay 3 (NACS)', 'loadgroupid' => 1, 'volts_override' => null, 'voltmeter' => null),
+	array('id' => 4, 'name' => 'Home: Bay 4', 'loadgroupid' => 1, 'volts_override' => null, 'voltmeter' => null),
+);
+$ust = array(1 => array('level' => 2, 'volts' => 240), 2 => array('level' => 1, 'volts' => 120), 3 => array('level' => 2, 'volts' => 240), 4 => array('level' => 2, 'volts' => 240));
+$e = function($id, $state, $plugged, $amps, $o = array()) use ($now){ return $o + array('id' => $id, 'name' => 'x', 'ok' => true, 'state' => $state, 'plugged' => $plugged, 'amps' => $amps, 'last_ok' => $now - 2, 'mqtt_seen' => $now - 2); };
+$hb = function($grouped, $mon, $age = 3) use ($now){ return array('time' => $now - $age, 'mode' => 'live', 'groups' => array(array('id' => 1, 'name' => 'G', 'units' => $grouped)), 'monitor' => $mon); };
+
+$d = oev_widget_build($units, $hb(array($e(1, 3, true, 46.3), $e(3, 254, false, 0), $e(4, 2, true, 0)), array($e(2, 1, false, 0, array('mqtt_seen' => $now - 99999)))), $ust);
+ck('ok and not stale', $d['ok'] === true && $d['stale'] === false && $d['age_s'] <= 5);
+ck('charging unit shows kW (46.3 A x 240 V)', $d['u']['u1']['status'] === 'charging' && $d['u']['u1']['display'] === '11.1' && $d['u']['u1']['kw'] === 11.1);
+ck('sleeping unit is idle', $d['u']['u3']['status'] === 'idle' && $d['u']['u3']['display'] === '-');
+ck('plugged but not charging shows the plug', $d['u']['u4']['status'] === 'plugged' && $d['u']['u4']['display'] === "\u{1F50C}");
+ck('unit with old MQTT but fresh HTTP read is not unknown (monitor)', $d['u']['u2']['status'] === 'idle');
+ck('labels drop the site name and (NACS)', $d['u']['u2']['label'] === 'Bay 2 120v' && $d['u']['u3']['label'] === 'Bay 3');
+ck('summary: 1 vehicle + plugged', $d['summary'] === "1 vehicle charging, 11.1 kW \u{00B7} 1 plugged in");
+ck('counts', $d['charging'] === 1 && $d['plugged_idle'] === 1 && $d['unknown'] === 0 && $d['kw'] === 11.1);
+ck('units list keeps the order given, keyed copy by id', count($d['units']) === 4 && $d['units'][1]['id'] === 2 && isset($d['u']['u4']));
+
+$d = oev_widget_build($units, $hb(array($e(1, 1, false, 0), $e(3, 1, false, 0), $e(4, 1, false, 0)), array($e(2, 1, false, 0))), $ust);
+ck('summary: none charging', $d['summary'] === 'No vehicles charging' && $d['charging'] === 0);
+
+$d = oev_widget_build($units, $hb(array($e(1, 3, true, 20), $e(3, 3, true, 30), $e(4, 1, false, 0)), array($e(2, 3, true, 12))), $ust);
+ck('120 V unit: 12 A is 1.4 kW, not 2.9', $d['u']['u2']['kw'] === 1.4 && $d['u']['u2']['display'] === '1.4');
+ck('summary: 3 vehicles, total kW', $d['summary'] === '3 vehicles charging, 13.4 kW' && abs($d['kw'] - (20 * 240 + 30 * 240 + 12 * 120) / 1000) < 0.06);
+
+$d = oev_widget_build($units, $hb(array($e(1, 3, true, 0.5)), array()), $ust);
+ck('under 1 A is not charging (plugged icon instead)', $d['u']['u1']['status'] === 'plugged');
+ck('missing from heartbeat = unknown, not polled', $d['u']['u3']['status'] === 'unknown' && $d['u']['u3']['display'] === '?' && $d['unknown'] === 3);
+ck('summary mentions unknown', strpos($d['summary'], '3 unknown') !== false);
+
+$d = oev_widget_build($units, $hb(array($e(1, 3, true, 46.3), $e(3, 1, false, 0), $e(4, 1, false, 0)), array($e(2, 1, false, 0)), 200), $ust);
+ck('old heartbeat: stale, every unit unknown (no old numbers shown as live)', $d['stale'] === true && $d['unknown'] === 4 && $d['u']['u1']['status'] === 'unknown' && $d['summary'] === 'No recent data' && $d['age_s'] >= 200);
+$d = oev_widget_build($units, null, array());
+ck('no heartbeat at all: stale, null age', $d['stale'] === true && $d['age_s'] === null && $d['updated'] === null && $d['summary'] === 'No recent data');
+$d = oev_widget_build($units, $hb(array($e(1, 3, true, 10, array('ok' => false)), $e(3, null, null, null), $e(4, 1, false, 0, array('last_ok' => $now - 500, 'mqtt_seen' => $now - 500))), array($e(2, 1, false, 0))), $ust);
+ck('unit not ok / no state / not checked in lately = unknown', $d['u']['u1']['status'] === 'unknown' && $d['u']['u3']['status'] === 'unknown' && $d['u']['u4']['status'] === 'unknown' && $d['u']['u2']['status'] === 'idle');
+$d = oev_widget_build(array(array('id' => 7, 'name' => 'Solo', 'volts_override' => 208)), $hb(array($e(7, 3, true, 10)), array()), array());
+ck('volts override (208 V) and a name with no site prefix', $d['u']['u7']['kw'] === 2.1 && $d['u']['u7']['label'] === 'Solo');
+$d = oev_widget_build(array(array('id' => 8, 'name' => 'NoLevel')), $hb(array($e(8, 3, true, 10)), array()), array());
+ck('no level, no logger volts: 240 V', $d['u']['u8']['kw'] === 2.4);
+$js = json_encode(oev_widget_build($units, $hb(array($e(1, 3, true, 46.3)), array()), $ust));
+ck('json is ASCII (emoji escaped, safe for any reader)', preg_match('/^[\x20-\x7e]*$/', $js) === 1 && json_decode($js, true)['ok'] === true);
+
+/* ---------- 2) the real feed over HTTP ---------- */
+$base = sys_get_temp_dir() . '/oev_widget_' . getmypid(); $site = "$base/site";
+foreach (explode("\0", trim(shell_exec('git -C ' . escapeshellarg($app) . ' ls-files -z --cached --others --exclude-standard'), "\0")) as $rel) {
+	if ($rel === '' || preg_match('~(^|/)(tests|docs)/|\.db$~', $rel) || !is_file("$app/$rel")) continue;
+	@mkdir(dirname("$site/$rel"), 0755, true); copy("$app/$rel", "$site/$rel");
+}
+@mkdir("$site/private/key", 0700, true); file_put_contents("$site/private/key/secret.key", bin2hex(random_bytes(32)) . "\n");
+exec('cd / && printf "fixture-pass-123\n" | OEV_ADMIN_EMAIL=admin@example.invalid ' . escapeshellarg($php) . ' ' . escapeshellarg("$site/collector/setup_auth.php") . ' 2>&1', $o, $rc);
+ck('fixture: setup_auth ran', $rc === 0);
+$cfg = new PDO('sqlite:' . "$site/data/openevse.db"); $cfg->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+ck('setup_auth makes the widget_keys table', (int)$cfg->query("SELECT count(*) FROM sqlite_master WHERE name = 'widget_keys'")->fetchColumn() === 1);
+$cfg->exec("INSERT INTO load_groups (id, name, max_load) VALUES (1, 'Fixture group', 48)");
+foreach (array(array(1, 'Fixture: Bay 1', 1), array(2, 'Fixture: Bay 2 120v', null), array(3, 'Fixture: Bay 3', 1)) as $r)
+	$cfg->prepare('INSERT INTO evses (id, name, evseurl, breaker, username, password, enabled, loadgroupid) VALUES (?, ?, ?, 40, ?, ?, 1, ?)')->execute(array($r[0], $r[1], 'http://192.0.2.' . (50 + $r[0]) . '/', 'fixtureuser', 'fixture-secret-pw', $r[2]));
+$sdb = new PDO('sqlite:' . "$site/data/sessions.db"); $sdb->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+$sdb->exec("INSERT INTO unit_state (unit_id, level, volts) VALUES (1, 2, 240), (2, 1, 120), (3, 2, 240)");
+$writeHb = function($age) use ($site, $e, $hb, $now){
+	@mkdir("$site/loadbalancer/run", 0770, true); $t = time();
+	$h = array('time' => $t - $age, 'mode' => 'live', 'groups' => array(array('id' => 1, 'name' => 'Fixture group', 'units' => array(
+		array('id' => 1, 'name' => 'Fixture: Bay 1', 'ok' => true, 'state' => 3, 'plugged' => true, 'amps' => 46.3, 'last_ok' => $t, 'mqtt_seen' => $t),
+		array('id' => 3, 'name' => 'Fixture: Bay 3', 'ok' => true, 'state' => 1, 'plugged' => true, 'amps' => 0, 'last_ok' => $t, 'mqtt_seen' => $t)))),
+		'monitor' => array(array('id' => 2, 'name' => 'Fixture: Bay 2 120v', 'ok' => true, 'state' => 3, 'plugged' => true, 'amps' => 12, 'last_ok' => $t, 'mqtt_seen' => $t)));
+	file_put_contents("$site/loadbalancer/run/heartbeat.json", json_encode($h));
+};
+$writeHb(2);
+$mk = function($label) use ($php, $site){ return trim(shell_exec('cd / && ' . escapeshellarg($php) . ' -r ' . escapeshellarg('require ' . var_export("$site/widget_lib.php", true) . '; echo oev_widget_mint(oev_db(), ' . var_export($label, true) . ', 1);'))); };
+$key = $mk('Fixture phone');
+ck('a key looks like selector.validator', preg_match('/^[a-f0-9]{16}\.[a-f0-9]{48}$/', $key) === 1);
+$row = $cfg->query('SELECT * FROM widget_keys ORDER BY id DESC LIMIT 1')->fetch(PDO::FETCH_ASSOC);
+ck('only the hash is stored, the key itself is not in the database', $row['token_hash'] === hash('sha256', explode('.', $key)[1]) && strpos(json_encode($row), explode('.', $key)[1]) === false);
+
+$port = 18700 + getmypid() % 1000;
+$srv = proc_open('exec ' . escapeshellarg($php) . " -S 127.0.0.1:$port -t " . escapeshellarg($site), array(1 => array('file', '/dev/null', 'w'), 2 => array('file', "$base/server.log", 'w')), $pipes);
+for ($i = 0; $i < 40; $i++) { if (@fsockopen('127.0.0.1', $port, $en, $es, 0.2)) break; usleep(100000); }
+$get = function($path, $hdr = array('X-Forwarded-Proto: https'), $method = 'GET') use ($port){
+	$ch = curl_init("http://127.0.0.1:$port$path"); curl_setopt_array($ch, array(CURLOPT_RETURNTRANSFER => true, CURLOPT_HEADER => true, CURLOPT_HTTPHEADER => $hdr, CURLOPT_FOLLOWLOCATION => false, CURLOPT_TIMEOUT => 10));
+	if ($method === 'HEAD') curl_setopt($ch, CURLOPT_NOBODY, true); else curl_setopt($ch, CURLOPT_CUSTOMREQUEST, $method);
+	$r = curl_exec($ch); $hs = curl_getinfo($ch, CURLINFO_HEADER_SIZE); $code = curl_getinfo($ch, CURLINFO_RESPONSE_CODE); curl_close($ch);
+	return array($code, substr($r, 0, $hs), substr($r, $hs));
+};
+list($c, $h, $b) = $get('/widget/feed.php?k=' . $key); $j = json_decode($b, true);
+ck('good key: 200 JSON', $c === 200 && is_array($j) && $j['ok'] === true && stripos($h, 'application/json') !== false);
+ck('no cookie, no redirect', stripos($h, 'set-cookie') === false && stripos($h, 'location:') === false);
+ck('headers: no-store, no-referrer, noindex', stripos($h, 'cache-control: no-store') !== false && stripos($h, 'referrer-policy: no-referrer') !== false && stripos($h, 'x-robots-tag: noindex') !== false);
+ck('fresh heartbeat: three units, none unknown', !$j['stale'] && count($j['units']) === 3 && $j['unknown'] === 0);
+ck('Bay 1 charging 11.1 kW', $j['u']['u1']['display'] === '11.1' && $j['u']['u1']['label'] === 'Bay 1');
+ck('120 V unit uses the logger level: 12 A = 1.4 kW', $j['u']['u2']['display'] === '1.4');
+ck('Bay 3 plugged in', $j['u']['u3']['status'] === 'plugged');
+ck('summary line', $j['summary'] === "2 vehicles charging, 12.6 kW \u{00B7} 1 plugged in");
+foreach (array('192.0.2', 'fixtureuser', 'fixture-secret-pw', 'evseurl', 'password', explode('.', $key)[1], 'token', 'secret') as $bad) ck("nothing private in the answer: no '$bad'", stripos($b, $bad) === false);
+ck('only widget fields at the top', array_keys($j) === array('ok', 'stale', 'age_s', 'updated', 'time', 'charging', 'plugged_idle', 'unknown', 'kw', 'summary', 'units', 'u'));
+ck('only widget fields per unit', array_keys($j['units'][0]) === array('id', 'name', 'label', 'status', 'display', 'amps', 'kw', 'plugged'));
+list($c, $h, $b) = $get('/widget/feed.php?k=' . $key . '&t=123'); ck('extra cache-busting parameter is ignored', $c === 200);
+list($c, , $b) = $get('/widget/feed.php'); ck('no key: 403, one plain answer', $c === 403 && json_decode($b, true) === array('ok' => false, 'error' => 'Not allowed'));
+list($c, , $b2) = $get('/widget/feed.php?k=' . substr($key, 0, 16) . '.' . str_repeat('0', 48)); ck('right selector, wrong key: 403, same answer', $c === 403 && $b2 === $b);
+list($c, , $b2) = $get('/widget/feed.php?k=' . str_repeat('a', 16) . '.' . str_repeat('b', 48)); ck('unknown key: 403, same answer', $c === 403 && $b2 === $b);
+list($c) = $get('/widget/feed.php?k[]=x'); ck('array key: 403', $c === 403);
+list($c, , $b) = $get('/widget/feed.php?k=' . $key, array()); ck('plain http (no https): 403, key not honoured', $c === 403 && stripos($b, 'https') !== false && strpos($b, '"units"') === false);
+list($c, $h) = $get('/widget/feed.php?k=' . $key, array('X-Forwarded-Proto: https'), 'POST'); ck('POST: 405', $c === 405 && stripos($h, 'allow: GET, HEAD') !== false);
+list($c) = $get('/widget/feed.php?k=' . $key, array('X-Forwarded-Proto: https'), 'DELETE'); ck('DELETE: 405', $c === 405);
+list($c, $h, $b) = $get('/widget/feed.php?k=' . $key, array('X-Forwarded-Proto: https'), 'HEAD'); ck('HEAD: 200', $c === 200);
+ck('.htaccess blocks widget_lib.php like the other libraries', preg_match('/FilesMatch "\^\([^"]*\bwidget_lib\b[^"]*\)\\\\\.php\$"/', file_get_contents("$site/.htaccess")) === 1);
+$writeHb(200); list($c, , $b) = $get('/widget/feed.php?k=' . $key); $j = json_decode($b, true);
+ck('old heartbeat: still 200, stale true, all unknown, "No recent data"', $c === 200 && $j['stale'] === true && $j['unknown'] === 3 && $j['summary'] === 'No recent data');
+$writeHb(2);
+$lu0 = (int)$cfg->query('SELECT last_used_at FROM widget_keys WHERE selector = ' . $cfg->quote(explode('.', $key)[0]))->fetchColumn();
+ck('last used is stamped on first use', $lu0 > 0);
+// the units are never called: every fixture address (192.0.2.x) is unreachable, a unit read would take seconds
+$t0 = microtime(true); list($c) = $get('/widget/feed.php?k=' . $key); ck('feed answers fast with every unit address unreachable (it never calls a unit)', $c === 200 && microtime(true) - $t0 < 1.5);
+$cfg->prepare('UPDATE widget_keys SET revoked_at = ? WHERE selector = ?')->execute(array(time(), explode('.', $key)[0]));
+list($c, , $b) = $get('/widget/feed.php?k=' . $key); ck('key turned off: 403 at once', $c === 403);
+
+/* ---------- 3) Settings: make a key (shown once), turn it off ---------- */
+$jar = "$base/jar.txt";
+$curl = function($url, $post = null, $follow = false) use ($jar, $port){
+	$ch = curl_init("http://127.0.0.1:$port$url"); curl_setopt_array($ch, array(CURLOPT_RETURNTRANSFER => true, CURLOPT_COOKIEJAR => $jar, CURLOPT_COOKIEFILE => $jar, CURLOPT_FOLLOWLOCATION => $follow, CURLOPT_TIMEOUT => 20, CURLOPT_HTTPHEADER => array('X-Forwarded-Proto: https'), CURLOPT_HEADER => true));
+	if ($post !== null) { curl_setopt($ch, CURLOPT_POST, true); curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query($post)); }
+	$r = curl_exec($ch); $hs = curl_getinfo($ch, CURLINFO_HEADER_SIZE); $code = curl_getinfo($ch, CURLINFO_RESPONSE_CODE); curl_close($ch);
+	return array($code, substr($r, 0, $hs), substr($r, $hs));
+};
+$csrf = function($html){ return preg_match('/name="csrf" value="([^"]+)"/', $html, $m) ? html_entity_decode($m[1]) : ''; };
+list(, , $lg) = $curl('/login.php');
+list($c) = $curl('/login.php', array('csrf' => $csrf($lg), 'email' => 'admin@example.invalid', 'password' => 'fixture-pass-123', 'next' => './'));
+ck('fixture admin logs in', $c === 303);
+list($c, , $pg) = $curl('/settings.php?s=users');
+ck('Settings > Users shows the Widget feed section, no keys yet (the old one is turned off)', $c === 200 && strpos($pg, 'id="widget"') !== false && strpos($pg, 'No widget keys yet.') !== false);
+list($c, $h, $pg) = $curl('/settings.php?s=users', array('csrf' => $csrf($pg), 'a' => 'widget_add', 'label' => 'Fixture <b>phone</b>'));
+ck('making a key answers 200 (no redirect, so the key can be shown once)', $c === 200 && stripos($h, 'location:') === false);
+preg_match('~widget/feed\.php\?k=([a-f0-9]{16}\.[a-f0-9]{48})~', $pg, $m); $key2 = $m[1] ?? '';
+ck('the new address is on that page once', $key2 !== '' && substr_count($pg, explode('.', $key2)[1]) >= 2 && strpos($pg, 'will not be shown again') !== false);   // text + the Copy button's value
+ck('the label is escaped', strpos($pg, 'Fixture &lt;b&gt;phone&lt;/b&gt;') !== false && strpos($pg, 'Fixture <b>phone</b>') === false);
+list($c, , $b) = $get('/widget/feed.php?k=' . $key2); ck('the new key works', $c === 200 && json_decode($b, true)['ok'] === true);
+list(, , $pg2) = $curl('/settings.php?s=users');
+ck('reloading Settings does not show the key again', strpos($pg2, explode('.', $key2)[1]) === false && strpos($pg2, 'Fixture &lt;b&gt;phone&lt;/b&gt;') !== false);
+ck('hash only in the database', strpos(json_encode($cfg->query('SELECT * FROM widget_keys')->fetchAll(PDO::FETCH_ASSOC)), explode('.', $key2)[1]) === false);
+preg_match('~name="a" value="widget_revoke"><input type="hidden" name="id" value="(\d+)"~', $pg2, $m); $wid = $m[1] ?? '';
+list($c, $h) = $curl('/settings.php?s=users', array('csrf' => $csrf($pg2), 'a' => 'widget_revoke', 'id' => $wid));
+ck('Turn off answers with a redirect back to Settings', $c === 303 && stripos($h, 'settings.php?s=users') !== false);
+list($c) = $get('/widget/feed.php?k=' . $key2); ck('turned-off key: 403 at once', $c === 403);
+list($c) = $curl('/settings.php?s=users', array('a' => 'widget_add', 'label' => 'no csrf')); ck('making a key without the CSRF token is refused', $c >= 400);
+$n = (int)$cfg->query("SELECT count(*) FROM widget_keys WHERE label = 'no csrf'")->fetchColumn(); ck('no key was made without CSRF', $n === 0);
+file_put_contents("$base/settings_users.html", $pg2);   // for the validator check (not a test)
+
+proc_terminate($srv); proc_close($srv);
+if (!getenv('KEEP')) exec('rm -rf ' . escapeshellarg($base)); else echo "kept $base\n";
+echo $f ? "$f FAILED\n" : "ALL PASS\n"; exit($f ? 1 : 0);

@@ -5,7 +5,7 @@
  * - a new install: makes openevse.db (units, load groups, ...) and sessions.db
  *   (optional first argument: an old email.php to copy SMTP settings from)
  * - new tables in openevse.db: settings, users, user_groups, auth_tokens,
- *   login_fails, public_links, jobs, reminders; new evses columns for Emoncms
+ *   login_fails, public_links, widget_keys, jobs, reminders; new evses columns for Emoncms
  * - encrypts the units' plain-text passwords (secret_lib.php)
  * - copies the old email.php SMTP settings into Settings (password encrypted)
  * - copies the old per-unit plug-in reminders (turned off)
@@ -31,6 +31,7 @@ CREATE TABLE IF NOT EXISTS user_groups (user_id INTEGER NOT NULL, group_id INTEG
 CREATE TABLE IF NOT EXISTS auth_tokens (id INTEGER PRIMARY KEY, selector TEXT NOT NULL UNIQUE, token_hash TEXT NOT NULL, user_id INTEGER NOT NULL, created_at INTEGER, last_used_at INTEGER, agent TEXT);
 CREATE TABLE IF NOT EXISTS login_fails (ip TEXT, email TEXT, ts INTEGER);
 CREATE TABLE IF NOT EXISTS public_links (id INTEGER PRIMARY KEY, selector TEXT NOT NULL UNIQUE, token_hash TEXT NOT NULL, token_enc TEXT, label TEXT, created_at INTEGER, created_by INTEGER, revoked_at INTEGER, last_used_at INTEGER);
+CREATE TABLE IF NOT EXISTS widget_keys (id INTEGER PRIMARY KEY, selector TEXT NOT NULL UNIQUE, token_hash TEXT NOT NULL, label TEXT, created_at INTEGER, created_by INTEGER, revoked_at INTEGER, last_used_at INTEGER);
 CREATE TABLE IF NOT EXISTS jobs (id INTEGER PRIMARY KEY, kind TEXT NOT NULL, unit_id INTEGER, arg TEXT, created_at INTEGER, created_by INTEGER, status TEXT DEFAULT 'queued', msg TEXT, done_at INTEGER);
 CREATE TABLE IF NOT EXISTS reminders (id INTEGER PRIMARY KEY, unit_id INTEGER NOT NULL, at_time TEXT NOT NULL, extra_to TEXT, enabled INTEGER DEFAULT 1);");
 $cols = array_column($db->query('PRAGMA table_info(evses)')->fetchAll(), 'name');
