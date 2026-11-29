@@ -324,6 +324,16 @@ function oev_widget_card_pick($units, $opts){
 	return array($shown, $chosen, count($chosen) - count($shown));
 }
 
+// fewest card columns that still fit every shown charger in the chosen rows, never more than the chosen cols
+function oev_widget_card_grid_cols($shown, $cols, $rows){
+	$cols = (int)$cols; if ($cols < 1) $cols = 1;
+	$rows = (int)$rows; if ($rows < 1) $rows = 1;
+	$n = is_array($shown) ? count($shown) : (int)$shown;
+	$need = $n < 1 ? 1 : (int)(($n + $rows - 1) / $rows);
+	if ($need > $cols) $need = $cols;
+	return $need;
+}
+
 // summary line for the chargers actually on the widget (not ones left off by the size cap)
 function oev_widget_card_tally($shown, $stale){
 	if ($stale) return 'No recent data';
@@ -460,16 +470,16 @@ body {
 	box-sizing: border-box;
 	padding: 0.3em;
 }
-.cols-1 .slot { width: 100%; }
-.cols-2 .slot { width: 50%; }
-.cols-3 .slot { width: 33.33%; }
-.cols-4 .slot { width: 25%; }
-.cols-5 .slot { width: 20%; }
-.cols-6 .slot { width: 16.66%; }
-.rows-1 .slot { height: 100%; }
-.rows-2 .slot { height: 50%; }
-.rows-3 .slot { height: 33.33%; }
-.rows-4 .slot { height: 25%; }
+.cards.cols-1 .slot { width: 100%; }
+.cards.cols-2 .slot { width: 50%; }
+.cards.cols-3 .slot { width: 33.33%; }
+.cards.cols-4 .slot { width: 25%; }
+.cards.cols-5 .slot { width: 20%; }
+.cards.cols-6 .slot { width: 16.66%; }
+.cards.rows-1 .slot { height: 100%; }
+.cards.rows-2 .slot { height: 50%; }
+.cards.rows-3 .slot { height: 33.33%; }
+.cards.rows-4 .slot { height: 25%; }
 .slot .slidebox,
 .slot .card {
 	display: flex;
@@ -712,6 +722,7 @@ function oev_widget_card_html($data, $opts, $k = ''){
 	$sub = trim((string)preg_replace('/^\s*open\s*evse\b[\s:-]*/i', '', $site));
 	if ($sub === '') $sub = $site;
 	$cols = (int)$opts['cols']; $rows = (int)$opts['rows']; $cap = (int)$opts['cap'];
+	$card_cols = oev_widget_card_grid_cols($shown, $cols, $rows);
 	$when = ($opts['time'] && !empty($data['updated'])) ? (string)$data['updated'] : '';
 	$class = ($opts['panel'] ? 'configure' : 'widget') . (!empty($opts['compact']) ? ' compact' : '');
 
@@ -730,8 +741,8 @@ function oev_widget_card_html($data, $opts, $k = ''){
 		$out .= '</div>' . "\n";
 	}
 	$out .= '<div class="board">' . "\n";
-	$out .= '<ul class="cards cols-' . $cols . ' rows-' . $rows . '">' . "\n";
-	$slots = $cols * $rows;
+	$out .= '<ul class="cards cols-' . $card_cols . ' rows-' . $rows . '">' . "\n";
+	$slots = $card_cols * $rows;
 	for ($i = 0; $i < $slots; $i++) {
 		if (!isset($shown[$i])) {
 			$out .= '<li class="slot empty" aria-hidden="true"><span class="vacant"></span></li>' . "\n";
@@ -795,7 +806,7 @@ function oev_widget_card_html($data, $opts, $k = ''){
 		$out .= '<label for="rows">Rows</label>' . "\n" . $sel('rows', 4, $rows) . "\n";
 		$out .= '</p>' . "\n";
 		$times = $cols . '×' . $rows;
-		$out .= '<p class="note">This ' . h($times) . ' size is a fixed widget container: ' . (int)$cols . ' launcher cells wide by ' . (int)$rows . ' tall. That container never changes when you hide the title or summary or turn a charger off. Cards keep their size and sit in a row inside it, up to ' . $cap . ' charger' . ($cap === 1 ? '' : 's') . '.</p>' . "\n";
+		$out .= '<p class="note">This ' . h($times) . ' size is a fixed widget container: ' . (int)$cols . ' launcher cells wide by ' . (int)$rows . ' tall. That container never changes when you hide the title or summary or turn a charger off. If fewer chargers are shown than the grid holds, the cards use fewer columns so they get wider; card height stays based on the number of rows. The widget holds up to ' . $cap . ' charger' . ($cap === 1 ? '' : 's') . '.</p>' . "\n";
 		if ($omitted > 0) {
 			$out .= '<p class="warn">Only the first ' . count($shown) . ' selected charger' . (count($shown) === 1 ? ' is' : 's are') . ' shown. '
 				. $omitted . ' selected charger' . ($omitted === 1 ? ' is' : 's are') . ' left off so the cards stay readable. The summary counts only the chargers on the widget.</p>' . "\n";
