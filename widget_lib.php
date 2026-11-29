@@ -694,7 +694,7 @@ function oev_widget_card_html($data, $opts, $k = ''){
 		$out .= '<label>' . $chk('title', $opts['title']) . ' Show title</label>' . "\n";
 		$out .= '<label>' . $chk('sum', $opts['sum']) . ' Show summary</label>' . "\n";
 		$out .= '<label>' . $chk('time', $opts['time']) . ' Show updated time</label>' . "\n";
-		$out .= '<label>' . $chk('compact', $opts['compact']) . ' Compact</label>' . "\n";
+		$out .= '<label>' . $chk('compact', $opts['compact']) . ' Smaller text</label>' . "\n";
 		$out .= '</p>' . "\n" . '<p>' . "\n" . '<span>Values</span>' . "\n";
 		$out .= '<label><input type="radio" name="metric" id="opt-kw" value="kw"' . ($opts['metric'] !== 'amps' ? ' checked' : '') . '> kW</label>' . "\n";
 		$out .= '<label><input type="radio" name="metric" id="opt-amps" value="amps"' . ($opts['metric'] === 'amps' ? ' checked' : '') . '> Amps</label>' . "\n";
