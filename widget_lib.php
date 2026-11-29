@@ -254,16 +254,34 @@ body {
 	min-height: 0;
 }
 .top {
-	display: flex;
-	align-items: flex-end;
-	justify-content: flex-start;
+	display: grid;
+	grid-template-columns: minmax(48px, 1fr) auto minmax(48px, 1fr);
+	align-items: start;
 	flex: 0 0 auto;
 	box-sizing: border-box;
-	height: 13%;
+	height: max(13%, 48px);
 	margin: 0;
-	padding: 0 48px 0.1em 0.2em;
+	padding: 0 0 0.1em 0.2em;
+}
+.when {
+	justify-self: start;
+	align-self: start;
+	margin: 0;
+	padding: 0;
+	color: #666;
+	font-size: 2.2em;
+	line-height: 1.2;
+	white-space: nowrap;
+}
+.corner {
+	justify-self: end;
+	width: 48px;
+	height: 48px;
+	min-width: 48px;
 }
 .header {
+	justify-self: center;
+	text-align: center;
 	padding: 0;
 	color: #333;
 	font-family: Arial, Helvetica, sans-serif;
@@ -274,7 +292,7 @@ body {
 	color: teal;
 	font-size: 3.8em;
 	font-weight: normal;
-	text-align: left;
+	text-align: center;
 	margin: 0;
 	line-height: 1.05;
 }
@@ -284,11 +302,12 @@ body {
 	text-shadow: 1px 1px #c4c4c4;
 }
 .header .sub {
-	padding-left: 1.15em;
+	padding-left: 0;
 	font-weight: bold;
 	font-size: 1.6em;
 	color: #666;
 	margin: -0.4em 0 0 0;
+	text-align: center;
 }
 .board {
 	flex: 0 0 auto;
@@ -403,9 +422,9 @@ body {
 	border-radius: 8px;
 	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
 	margin: 0;
-	padding: 0 0.45em;
+	padding: 0 0.5em;
 	color: #444;
-	font-size: 5.6em;
+	font-size: 4.4em;
 	line-height: 1.1;
 	font-family: Arial, Helvetica, sans-serif;
 	display: flex;
@@ -418,20 +437,13 @@ body {
 	white-space: nowrap;
 	width: 100%;
 }
-.foot .when {
-	color: #666;
-	white-space: nowrap;
-}
-.foot .dot {
-	color: #888;
-}
 body.compact .header h1 { font-size: 3.2em; }
 body.compact .header .sub { font-size: 1.4em; }
 body.compact .val { font-size: 4.2em; }
 body.compact .name { font-size: 2.1em; padding: 0.2em 0.25em; }
 body.compact .top { padding-bottom: 0; }
 body.compact .slot { padding: 0.2em; }
-body.compact .foot { font-size: 4.8em; padding: 0 0.35em; }
+body.compact .foot { font-size: 3.8em; padding: 0 0.4em; }
 .options {
 	background: #fff;
 	border: 1px solid #ccc;
@@ -547,10 +559,15 @@ function oev_widget_card_html($data, $opts, $k = ''){
 	$out = '';
 	$out .= '<div class="frame size-' . $cols . 'x' . $rows . ' cols-' . $cols . ' rows-' . $rows . '">' . "\n";
 	$out .= '<div class="stage">' . "\n";
-	if ($opts['title']) {
+	if ($opts['title'] || $when !== '') {
 		$out .= '<div class="top">' . "\n";
-		$out .= '<div class="header">' . "\n" . '<h1>Open<span>EVSE</span></h1>' . "\n"
-			. '<p class="sub">' . h($sub) . '</p>' . "\n" . '</div>' . "\n";
+		if ($when !== '') $out .= '<p class="when">' . h($when) . '</p>' . "\n";
+		else $out .= '<span class="when" aria-hidden="true"></span>' . "\n";
+		if ($opts['title']) {
+			$out .= '<div class="header">' . "\n" . '<h1>Open<span>EVSE</span></h1>' . "\n"
+				. '<p class="sub">' . h($sub) . '</p>' . "\n" . '</div>' . "\n";
+		} else $out .= '<span class="header" aria-hidden="true"></span>' . "\n";
+		$out .= '<span class="corner" aria-hidden="true"></span>' . "\n";
 		$out .= '</div>' . "\n";
 	}
 	$out .= '<div class="board">' . "\n";
@@ -589,14 +606,8 @@ function oev_widget_card_html($data, $opts, $k = ''){
 		$out .= '<li class="slot" aria-label="' . h($aria) . '"><div class="slidebox card ' . h($st) . '"><span class="name">' . h($lab) . '</span><span class="val">' . $val . '</span></div></li>' . "\n";
 	}
 	$out .= '</ul>' . "\n" . '</div>' . "\n";
-	$foot = '';
-	if ($when !== '') $foot .= '<span class="when">' . h($when) . '</span>';
 	if ($opts['sum'] || (!$shown && !$opts['title'] && $when === '')) {
-		if ($foot !== '') $foot .= '<span class="dot"> · </span>';
-		$foot .= '<span class="sum">' . h($sum) . '</span>';
-	}
-	if ($foot !== '') {
-		$out .= '<footer class="oev-foot foot">' . "\n" . '<p>' . $foot . '</p>' . "\n" . '</footer>' . "\n";
+		$out .= '<footer class="oev-foot foot">' . "\n" . '<p>' . h($sum) . '</p>' . "\n" . '</footer>' . "\n";
 	}
 	$out .= '</div>' . "\n" . '</div>' . "\n";
 

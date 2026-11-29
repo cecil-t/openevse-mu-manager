@@ -14,7 +14,7 @@ they share the same widget key.
 JavaScript). It uses the same MU Manager look (Arial, a calm light background, the OpenEVSE title, and a green name band on each card) and shows
 one card per charger: kW in teal when charging, a plug icon when plugged in and idle, a gray dash when not
 connected, and an amber question mark when the reading is stale. A footer line summarizes only the chargers
-on the widget, and the updated time (when shown) sits at the start of that line so the top-right corner stays clear of a screenshot-widget refresh button.
+on the widget. The updated time (when shown) sits in the upper left, and the OpenEVSE title is centered, so the top-right corner stays clear of a screenshot-widget refresh button.
 
 Open the address in a browser to change options (title, summary, updated time, kW or amps, compact layout,
 columns and rows, and a checkbox per charger). Submit the form; the choices become query parameters on the
