@@ -46,6 +46,7 @@ if (oev_reminders_own_cols($db)) echo "reminders.user_id added\n";
 if (function_exists("oev_reminders_days_col") && oev_reminders_days_col($db)) echo "reminders.days added\n";
 $wk = array_column($db->query('PRAGMA table_info(widget_keys)')->fetchAll(), 'name');
 if (!in_array('token_enc', $wk, true)) { $db->exec('ALTER TABLE widget_keys ADD COLUMN token_enc TEXT'); echo "widget_keys.token_enc added\n"; }
+if (!in_array('card_opts', $wk, true)) { $db->exec('ALTER TABLE widget_keys ADD COLUMN card_opts TEXT'); echo "widget_keys.card_opts added\n"; }
 $rm = oev_reminders_migrate_owners($db);
 if ($rm["assigned"]) echo "reminders owned: {$rm["assigned"]}\n";
 if ($rm["unresolved"]) echo "reminders unresolved: " . count($rm["unresolved"]) . "\n";
