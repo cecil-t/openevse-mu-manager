@@ -25,7 +25,7 @@ ck('charging unit shows kW (46.3 A x 240 V)', $d['u']['u1']['status'] === 'charg
 ck('sleeping unit is idle', $d['u']['u3']['status'] === 'idle' && $d['u']['u3']['display'] === '-');
 ck('plugged but not charging shows the plug', $d['u']['u4']['status'] === 'plugged' && $d['u']['u4']['display'] === "\u{1F50C}");
 ck('unit with old MQTT but fresh HTTP read is not unknown (monitor)', $d['u']['u2']['status'] === 'idle');
-ck('labels drop the site name and (NACS)', $d['u']['u2']['label'] === 'Bay 2 120v' && $d['u']['u3']['label'] === 'Bay 3');
+ck('labels are the exact MU Manager unit names', $d['u']['u2']['label'] === 'Home: Bay 2 120v' && $d['u']['u3']['label'] === 'Home: Bay 3 (NACS)' && $d['u']['u3']['label'] === $d['u']['u3']['name']);
 ck('summary: 1 vehicle + plugged', $d['summary'] === "1 vehicle charging, 11.1 kW \u{00B7} 1 plugged in");
 ck('counts', $d['charging'] === 1 && $d['plugged_idle'] === 1 && $d['unknown'] === 0 && $d['kw'] === 11.1);
 ck('units list keeps the order given, keyed copy by id', count($d['units']) === 4 && $d['units'][1]['id'] === 2 && isset($d['u']['u4']));
@@ -56,23 +56,23 @@ $js = json_encode(oev_widget_build($units, $hb(array($e(1, 3, true, 46.3)), arra
 ck('json is ASCII (emoji escaped, safe for any reader)', preg_match('/^[\x20-\x7e]*$/', $js) === 1 && json_decode($js, true)['ok'] === true);
 
 $labu = array(
-	array('id' => 4, 'label' => '1F', 'status' => 'idle', 'kw' => 0, 'amps' => 0),
-	array('id' => 2, 'label' => '120v', 'status' => 'idle', 'kw' => 0, 'amps' => 0),
-	array('id' => 5, 'label' => '2F', 'status' => 'unknown', 'kw' => null, 'amps' => null),
-	array('id' => 3, 'label' => '3F', 'status' => 'plugged', 'kw' => 0, 'amps' => 0),
-	array('id' => 1, 'label' => '3R', 'status' => 'charging', 'kw' => 11.1, 'amps' => 46.3),
-	array('id' => 9, 'label' => 'Extra', 'status' => 'idle', 'kw' => 0, 'amps' => 0),
+	array('id' => 4, 'name' => '1F', 'label' => '1F', 'group_id' => 1, 'group' => 'House', 'status' => 'idle', 'kw' => 0, 'amps' => 0),
+	array('id' => 2, 'name' => '120v', 'label' => '120v', 'group_id' => 0, 'group' => '', 'status' => 'idle', 'kw' => 0, 'amps' => 0),
+	array('id' => 5, 'name' => '2F', 'label' => '2F', 'group_id' => 1, 'group' => 'House', 'status' => 'unknown', 'kw' => null, 'amps' => null),
+	array('id' => 3, 'name' => '3F', 'label' => '3F', 'group_id' => 1, 'group' => 'House', 'status' => 'plugged', 'kw' => 0, 'amps' => 0),
+	array('id' => 1, 'name' => '3R', 'label' => '3R', 'group_id' => 1, 'group' => 'House', 'status' => 'charging', 'kw' => 11.1, 'amps' => 46.3),
+	array('id' => 9, 'name' => 'Extra', 'label' => 'Extra', 'group_id' => 1, 'group' => 'House', 'status' => 'idle', 'kw' => 0, 'amps' => 0),
 );
-ck('card order is 3R, 120v, 3F, 2F, 1F, then others', array_column(oev_widget_card_sort($labu), 'label') === array('3R', '120v', '3F', '2F', '1F', 'Extra'));
-$allon = array('selected' => array(4=>true,2=>true,5=>true,3=>true,1=>true,9=>true), 'cap' => 8);
+ck('card order is load group then name, with ungrouped units last', array_column(oev_widget_card_sort($labu), 'label') === array('1F', '2F', '3F', '3R', 'Extra', '120v'));
+$allon = array('selected' => array(4=>true,2=>true,5=>true,3=>true,1=>true,9=>true), 'cap' => 8, 'names' => array());
 list($shown, $chosen, $omitted) = oev_widget_card_pick($labu, $allon);
-ck('default 4x2 cap of 8 keeps all six selected chargers', count($shown) === 6 && $omitted === 0 && $shown[0]['label'] === '3R' && $shown[5]['label'] === 'Extra');
+ck('default 4x2 cap of 8 keeps all six selected chargers', count($shown) === 6 && $omitted === 0 && $shown[0]['label'] === '1F' && $shown[5]['label'] === '120v');
 $cap4 = $allon; $cap4['cap'] = 4;
 list($shown, $chosen, $omitted) = oev_widget_card_pick($labu, $cap4);
-ck('2x2 cap keeps the first four selected in card order', array_column($shown, 'label') === array('3R', '120v', '3F', '2F') && $omitted === 2 && count($chosen) === 6);
-$some = array('selected' => array(4=>true,2=>false,5=>false,3=>true,1=>true,9=>false), 'cap' => 4);
+ck('2x2 cap keeps the first four selected in card order', array_column($shown, 'label') === array('1F', '2F', '3F', '3R') && $omitted === 2 && count($chosen) === 6);
+$some = array('selected' => array(4=>true,2=>false,5=>false,3=>true,1=>true,9=>false), 'cap' => 4, 'names' => array());
 list($shown, $chosen, $omitted) = oev_widget_card_pick($labu, $some);
-ck('unchecked chargers are left out of the widget and the cap count', array_column($shown, 'label') === array('3R', '3F', '1F') && $omitted === 0 && count($chosen) === 3);
+ck('unchecked chargers are left out of the widget and the cap count', array_column($shown, 'label') === array('1F', '3F', '3R') && $omitted === 0 && count($chosen) === 3);
 ck('summary counts only included chargers', oev_widget_card_tally($shown, false) === '1 vehicle charging, 11.1 kW · 1 plugged in');
 ck('empty selection has a clear summary', oev_widget_card_tally(array(), false) === 'No chargers selected');
 ck('stale summary ignores old numbers', oev_widget_card_tally($shown, true) === 'No recent data');
@@ -91,7 +91,7 @@ ck('amps option shows amps instead of kW for charging', strpos($htmlA, 'aria-lab
 $optsC = $opts0; $optsC['cap'] = 2; $optsC['cols'] = 2; $optsC['rows'] = 1; $optsC['panel'] = true; $optsC['cfg'] = true;
 $htmlC = oev_widget_card_html($cdata, $optsC, 'abc');
 ck('size cap note is in the options panel and the summary', strpos($htmlC, 'left off so the cards stay readable') !== false && strpos($htmlC, 'showing 2 of 6 selected') !== false);
-ck('cap leaves Extra and later chargers off the card row', strpos($htmlC, 'aria-label="3R, charging 11.1 kW"') !== false && strpos($htmlC, 'aria-label="120v, not connected"') !== false && strpos($htmlC, 'aria-label="3F, plugged in"') === false);
+ck('cap leaves later chargers off the card row', strpos($htmlC, 'aria-label="1F, not connected"') !== false && strpos($htmlC, 'aria-label="2F, no recent data"') !== false && strpos($htmlC, 'aria-label="3F, plugged in"') === false);
 ck('options form keeps the key as a hidden field and lists every charger', strpos($htmlC, 'name="k" value="abc"') !== false && strpos($htmlC, 'name="u9"') !== false && strpos($htmlC, 'Chargers to include') !== false);
 ck('options form is GET and has no login cookie language', strpos($htmlC, 'method="get"') !== false && strpos($htmlC, 'Set-Cookie') === false);
 
@@ -101,6 +101,13 @@ $html4 = oev_widget_card_html($cdata, $opts4, '');
 ck('turning chargers off keeps the 4x2 grid; remaining cards do not resize', substr_count($html4, 'class="slot') === 8 && substr_count($html4, 'class="slidebox card ') === 4 && substr_count($html4, 'class="slot empty"') === 4 && strpos($html4, 'cols-4 rows-2') !== false);
 ck('the widget has a calm background, not the circuit-board image', strpos(oev_widget_card_css(), 'circuit') === false && strpos(oev_widget_card_css(), '#e8e8e8') !== false);
 ck('unit names sit on the MU Manager green header band', strpos(oev_widget_card_css(), 'background: #00706f') !== false && strpos($html0, 'class="name">3R<') !== false);
+$optsN = $opts0; $optsN['names'] = array(1 => 'Front', 3 => oev_widget_custom_name('A very long custom name XXX'));
+$htmlN = oev_widget_card_html($cdata, $optsN, '');
+ck('a custom name replaces the unit name; longer ones are cut to the limit', strpos($htmlN, 'class="name">Front<') !== false && strpos($htmlN, 'class="name">3R<') === false && strpos($htmlN, 'class="name">3F<') === false && strpos($htmlN, 'class="name">' . oev_widget_custom_name('A very long custom name XXX') . '<') !== false && strlen(oev_widget_custom_name('A very long custom name XXX')) === OEV_WIDGET_NAME_MAX);
+$optsX = $opts0; $optsX['panel'] = true; $optsX['cfg'] = true; $optsX['names'] = array(1 => '<b>x</b>');
+$htmlX = oev_widget_card_html($cdata, $optsX, 'abc');
+ck('the charger list is grouped, has custom-name fields, and escapes values', strpos($htmlX, 'class="gname">House<') !== false && strpos($htmlX, 'class="gname">No load group<') !== false && strpos($htmlX, 'Custom name (max ' . OEV_WIDGET_NAME_MAX . ' characters)') !== false && strpos($htmlX, 'name="n1"') !== false && strpos($htmlX, 'maxlength="' . OEV_WIDGET_NAME_MAX . '"') !== false && strpos($htmlX, 'value="&lt;b&gt;x&lt;/b&gt;"') !== false && strpos($htmlX, 'value="<b>x</b>"') === false);
+ck('oev_widget_custom_name trims and truncates', oev_widget_custom_name("  ok  ") === 'ok' && strlen(oev_widget_custom_name(str_repeat('W', 40))) === OEV_WIDGET_NAME_MAX);
 
 ck('the 4x2 page has a fixed-aspect widget container around the title, cards and summary', strpos($html0, 'class="frame size-4x2 cols-4 rows-2"') !== false && strpos($html0, 'class="stage"') !== false && strpos(oev_widget_card_css(), 'aspect-ratio: 20 / 12') !== false);
 ck('the options panel sits outside the widget container', strpos($htmlC, 'class="frame size-2x1') !== false && strpos($htmlC, '</div></div>') === false && preg_match('/class="frame size-2x1[^"]*">.*<\/div>\s*<form id="opts"/s', $htmlC) && strpos($htmlC, '<form id="opts"') > strpos($htmlC, 'class="frame size-2x1'));
@@ -170,7 +177,7 @@ ck('good key: 200 JSON', $c === 200 && is_array($j) && $j['ok'] === true && stri
 ck('no cookie, no redirect', stripos($h, 'set-cookie') === false && stripos($h, 'location:') === false);
 ck('headers: no-store, no-referrer, noindex', stripos($h, 'cache-control: no-store') !== false && stripos($h, 'referrer-policy: no-referrer') !== false && stripos($h, 'x-robots-tag: noindex') !== false);
 ck('fresh heartbeat: three units, none unknown', !$j['stale'] && count($j['units']) === 3 && $j['unknown'] === 0);
-ck('Bay 1 charging 11.1 kW', $j['u']['u1']['display'] === '11.1' && $j['u']['u1']['label'] === 'Bay 1');
+ck('Bay 1 charging 11.1 kW', $j['u']['u1']['display'] === '11.1' && $j['u']['u1']['label'] === 'Fixture: Bay 1' && $j['u']['u1']['name'] === 'Fixture: Bay 1');
 ck('120 V unit uses the logger level: 12 A = 1.4 kW', $j['u']['u2']['display'] === '1.4');
 ck('Bay 3 plugged in', $j['u']['u3']['status'] === 'plugged');
 ck('summary line', $j['summary'] === "2 vehicles charging, 12.6 kW \u{00B7} 1 plugged in");
@@ -226,6 +233,11 @@ list($c, , $b2) = $get('/widget/card.php?k=' . $key . '&opts=0&cols=4&rows=2&u1=
 ck('live 4x2 with two chargers selected keeps eight slots and the same grid class', $c === 200 && strpos($b2, 'cols-4 rows-2') !== false && substr_count($b2, 'class="slot') === 8 && substr_count($b2, 'class="slidebox card ') === 2 && substr_count($b2, 'class="slot empty"') === 6);
 list($c, , $panel) = $get('/widget/card.php?k=' . $key . '&u1=1&u2=1&u3=1&cols=1&rows=1');
 ck('options panel explains the size cap', $c === 200 && strpos($panel, 'left off so the cards stay readable') !== false && strpos($panel, 'This 1×1 size is a fixed widget container') !== false);
+
+list($c, , $b) = $get('/widget/card.php?k=' . $key . '&opts=0&n1=Front');
+ck('card honors a custom name from the query string', $c === 200 && strpos($b, 'class="name">Front<') !== false && strpos($b, 'class="name">Fixture: Bay 1<') === false);
+list($c, , $panel) = $get('/widget/card.php?k=' . $key . '&u1=1&u2=1&u3=1&cols=1&rows=1');
+ck('options form groups chargers by load group and shows the custom-name limit', $c === 200 && strpos($panel, 'class="gname">Fixture group<') !== false && strpos($panel, 'class="gname">No load group<') !== false && strpos($panel, 'Fixture: Bay 1') !== false && strpos($panel, 'Fixture: Bay 2 120v') !== false && strpos($panel, 'name="n2"') !== false && strpos($panel, 'Custom name (max 18 characters)') !== false);
 
 // W3C Nu HTML and CSS validators: zero messages (errors, warnings or info)
 $java = '/workspace/tools/jre/bin/java'; $vnu = '/workspace/tools/vnu.jar'; $cssjar = '/workspace/tools/css-validator.jar';

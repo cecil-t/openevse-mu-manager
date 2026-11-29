@@ -21,6 +21,7 @@ require_once __DIR__ . '/volts_lib.php';     // evse_volts(): the one voltage ru
 require_once __DIR__ . '/util_lib.php';      // oev_sess_ro()
 
 define('OEV_WIDGET_STALE', 90);              // seconds: a unit (or the heartbeat) older than this shows as unknown
+define('OEV_WIDGET_NAME_MAX', 18);           // custom card names: 2 lines at the narrowest 6-column card on a 412px-wide phone
 
 function oev_widget_table($db){
 	$db->exec('CREATE TABLE IF NOT EXISTS widget_keys (id INTEGER PRIMARY KEY, selector TEXT NOT NULL UNIQUE, token_hash TEXT NOT NULL, token_enc TEXT, label TEXT, created_at INTEGER, created_by INTEGER, revoked_at INTEGER, last_used_at INTEGER)');
@@ -63,14 +64,28 @@ function oev_widget_units(){
 	$db = oev_cfg_db_open(array(PDO::SQLITE_ATTR_OPEN_FLAGS => PDO::SQLITE_OPEN_READONLY, PDO::ATTR_TIMEOUT => 3, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC));
 	$have = array_column($db->query('PRAGMA table_info(evses)')->fetchAll(), 'name');
 	$cols = array_values(array_intersect(array('id', 'name', 'loadgroupid', 'volts_override', 'voltmeter'), $have));
-	$rows = $db->query('SELECT ' . implode(', ', $cols) . ' FROM evses WHERE enabled ORDER BY name')->fetchAll(); $db = null;
+	$rows = $db->query('SELECT ' . implode(', ', $cols) . ' FROM evses WHERE enabled ORDER BY name')->fetchAll();
+	$gname = array();
+	try {
+		foreach ($db->query('SELECT id, name FROM load_groups') as $g) $gname[(int)$g['id']] = (string)$g['name'];
+	} catch (Throwable $e) {}
+	$db = null;
+	foreach ($rows as &$r) {
+		$gid = !empty($r['loadgroupid']) ? (int)$r['loadgroupid'] : 0;
+		$r['group_id'] = $gid;
+		$r['group'] = ($gid && isset($gname[$gid]) && $gname[$gid] !== '') ? $gname[$gid] : '';
+	}
+	unset($r);
 	return $rows;
 }
-// short card name: "Site: 3R (NACS)" -> "3R"
+// the name shown on a card: the MU Manager unit name, unchanged
 function oev_widget_label($name){
-	$l = trim((string)preg_replace('/^[^:]*:\s*/', '', (string)$name));
-	$l = trim((string)preg_replace('/\s*\([^)]*\)\s*$/', '', $l));
-	return $l !== '' ? $l : (string)$name;
+	return (string)$name;
+}
+function oev_widget_custom_name($v){
+	$v = str_replace(array("\r", "\n", "\0"), '', is_string($v) ? $v : '');
+	$v = trim($v);
+	return oev_widget_cut($v, OEV_WIDGET_NAME_MAX);
 }
 // unit_state (level, volts) from the session logger, read-only; empty if unavailable
 function oev_widget_ustate(){
@@ -90,7 +105,7 @@ function oev_widget_build($units, $hb, $ustate){
 		$id = (int)$unit['id']; $x = $byid[$id] ?? null;
 		$age = is_array($x) ? evse_lb_checkin_age($x) : null;
 		$known = is_array($x) && !empty($x['ok']) && $age !== null && $age <= OEV_WIDGET_STALE && ($x['state'] ?? null) !== null;
-		$u = array('id' => $id, 'name' => (string)$unit['name'], 'label' => oev_widget_label($unit['name']), 'status' => 'unknown', 'display' => '?', 'amps' => null, 'kw' => null, 'plugged' => null);
+		$u = array('id' => $id, 'name' => (string)$unit['name'], 'label' => oev_widget_label($unit['name']), 'group_id' => !empty($unit['group_id']) ? (int)$unit['group_id'] : (!empty($unit['loadgroupid']) ? (int)$unit['loadgroupid'] : 0), 'group' => (string)($unit['group'] ?? ''), 'status' => 'unknown', 'display' => '?', 'amps' => null, 'kw' => null, 'plugged' => null);
 		if ($known) {
 			$amps = isset($x['amps']) && is_numeric($x['amps']) ? (float)$x['amps'] : 0.0;
 			$us = $ustate[$id] ?? array();
@@ -133,25 +148,40 @@ function oev_widget_open($deny){
 	try { $units = oev_widget_units(); } catch (Throwable $e) { $deny(503, 'Busy, try again'); }
 	return oev_widget_build($units, evse_lb_heartbeat(), oev_widget_ustate());
 }
+function oev_widget_public_unit($u){
+	$out = array();
+	foreach (array('id', 'name', 'label', 'status', 'display', 'amps', 'kw', 'plugged') as $k) $out[$k] = $u[$k] ?? null;
+	return $out;
+}
 function oev_widget_serve(){
-	oev_widget_reply(200, oev_widget_open(function($code, $msg){ oev_widget_reply($code, array('ok' => false, 'error' => $msg)); }));
+	$data = oev_widget_open(function($code, $msg){ oev_widget_reply($code, array('ok' => false, 'error' => $msg)); });
+	foreach ($data['units'] as $i => $u) $data['units'][$i] = oev_widget_public_unit($u);
+	foreach ($data['u'] as $k => $u) $data['u'][$k] = oev_widget_public_unit($u);
+	oev_widget_reply(200, $data);
 }
 
 // ---- HTML card page (widget/card.php) ----
 
 // preferred left-to-right order for this site; any other unit is appended in the feed's name order
 function oev_widget_card_sort($units){
-	$want = array('3R', '120v', '3F', '2F', '1F');
-	$rank = array();
-	foreach ($want as $i => $lab) $rank[strtolower($lab)] = $i;
-	$head = array(); $tail = array();
-	foreach ($units as $u) {
-		$k = strtolower((string)$u['label']);
-		if (isset($rank[$k])) $head[$rank[$k]] = $u;
-		else $tail[] = $u;
+	// same grouping as the home page: load groups by id, then "No load group"; units by name inside a group
+	$keyed = array();
+	foreach (array_values($units) as $i => $u) {
+		$gid = !empty($u['group_id']) ? (int)$u['group_id'] : 0;
+		$name = (string)($u['name'] ?? $u['label'] ?? '');
+		$id = (int)($u['id'] ?? 0);
+		$keyed[] = array($gid === 0 ? PHP_INT_MAX : $gid, strtolower($name), $id, $i, $u);
 	}
-	ksort($head, SORT_NUMERIC);
-	return array_merge(array_values($head), $tail);
+	usort($keyed, function($a, $b){
+		if ($a[0] !== $b[0]) return $a[0] < $b[0] ? -1 : 1;
+		$c = strcmp($a[1], $b[1]);
+		if ($c !== 0) return $c;
+		if ($a[2] !== $b[2]) return $a[2] < $b[2] ? -1 : 1;
+		return $a[3] < $b[3] ? -1 : 1;
+	});
+	$out = array();
+	foreach ($keyed as $row) $out[] = $row[4];
+	return $out;
 }
 
 // options from the query string. A GET form (cfg=1) omits unchecked boxes, so those are off.
@@ -170,10 +200,12 @@ function oev_widget_card_opts($units){
 	$rows = (int)($q('rows') ?? 2); if ($rows < 1) $rows = 1; if ($rows > 4) $rows = 4;
 	$selected = array(); $any = false;
 	foreach ($units as $u) { if ($q('u' . (int)$u['id']) !== null) $any = true; }
+	$names = array();
 	foreach ($units as $u) {
 		$id = (int)$u['id'];
 		if ($cfg || $any) $selected[$id] = ($q('u' . $id) === '1');
 		else $selected[$id] = true;
+		$names[$id] = oev_widget_custom_name($q('n' . $id));
 	}
 	$panel = $cfg ? ($q('opts') === '1') : ($q('opts') !== '0');
 	return array(
@@ -188,7 +220,16 @@ function oev_widget_card_opts($units){
 		'cap' => $cols * $rows,
 		'panel' => $panel,
 		'selected' => $selected,
+		'names' => $names,
 	);
+}
+
+function oev_widget_card_display_name($u, $opts){
+	$id = (int)$u['id'];
+	$custom = (string)($opts['names'][$id] ?? '');
+	if ($custom !== '') return $custom;
+	if (isset($u['name']) && (string)$u['name'] !== '') return (string)$u['name'];
+	return (string)($u['label'] ?? '');
 }
 
 // $shown: first N selected in display order, limited to cols x rows; $omitted is how many selected were left off
@@ -374,8 +415,10 @@ body {
 	font-weight: bold;
 	line-height: 1.2;
 	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
+	overflow-wrap: break-word;
+	line-height: 1.15;
+	max-height: 2.3em;
+	white-space: normal;
 }
 .val {
 	display: flex;
@@ -479,6 +522,30 @@ body.compact .foot { font-size: 3.8em; padding: 0 0.4em; }
 	display: inline-block;
 	margin: 3px 12px 3px 0;
 }
+.options .gname {
+	font-weight: bold;
+	margin: 10px 0 4px 0;
+	color: #333;
+}
+.options .crow {
+	display: flex;
+	align-items: center;
+	margin: 0 0 6px 0;
+}
+.options .crow label {
+	display: inline-block;
+	margin: 0 8px 0 0;
+	min-width: 0;
+	flex: 0 1 auto;
+}
+.options .crow input[type="text"] {
+	box-sizing: border-box;
+	flex: 1 1 auto;
+	min-width: 8em;
+	max-width: 18em;
+	font-size: 16px;
+	padding: 3px 6px;
+}
 .options .note {
 	color: #666;
 	margin: 0 0 8px 0;
@@ -579,7 +646,7 @@ function oev_widget_card_html($data, $opts, $k = ''){
 			continue;
 		}
 		$u = $shown[$i];
-		$lab = (string)$u['label'];
+		$lab = oev_widget_card_display_name($u, $opts);
 		$st = (string)$u['status'];
 		if ($st === 'charging') {
 			if ($opts['metric'] === 'amps') {
@@ -643,12 +710,27 @@ function oev_widget_card_html($data, $opts, $k = ''){
 		}
 		$out .= '</fieldset>' . "\n";
 		$out .= '<fieldset>' . "\n" . '<legend>Chargers to include</legend>' . "\n";
-		$out .= '<p class="note">The summary line counts only the chargers that are included (and not left off by the size cap).</p>' . "\n" . '<p>' . "\n";
+		$out .= '<p class="note">The summary line counts only the chargers that are included (and not left off by the size cap). A blank custom name uses the MU Manager unit name. Custom name (max ' . (int)OEV_WIDGET_NAME_MAX . ' characters).</p>' . "\n";
+		$groups = array();
 		foreach (oev_widget_card_sort($data['units']) as $u) {
-			$id = (int)$u['id']; $on = !empty($opts['selected'][$id]);
-			$out .= '<label><input type="checkbox" name="u' . $id . '" id="u' . $id . '" value="1"' . ($on ? ' checked' : '') . ' data-unit="' . $id . '"> ' . h($u['label']) . '</label>' . "\n";
+			$gid = !empty($u['group_id']) ? (int)$u['group_id'] : 0;
+			$g = $gid ? ((string)($u['group'] ?? '') !== '' ? (string)$u['group'] : 'Load group ' . $gid) : 'No load group';
+			$groups[$gid]['name'] = $g;
+			$groups[$gid]['units'][] = $u;
 		}
-		$out .= '</p>' . "\n" . '</fieldset>' . "\n";
+		foreach ($groups as $gid => $g) {
+			$out .= '<p class="gname">' . h($g['name']) . '</p>' . "\n";
+			foreach ($g['units'] as $u) {
+				$id = (int)$u['id']; $on = !empty($opts['selected'][$id]);
+				$real = (string)($u['name'] ?? $u['label'] ?? '');
+				$custom = (string)($opts['names'][$id] ?? '');
+				$out .= '<p class="crow">' . "\n";
+				$out .= '<label><input type="checkbox" name="u' . $id . '" id="u' . $id . '" value="1"' . ($on ? ' checked' : '') . ' data-unit="' . $id . '"> ' . h($real) . '</label>' . "\n";
+				$out .= '<input type="text" name="n' . $id . '" id="n' . $id . '" value="' . h($custom) . '" maxlength="' . (int)OEV_WIDGET_NAME_MAX . '" size="18" aria-label="Custom name for ' . h($real) . '">' . "\n";
+				$out .= '</p>' . "\n";
+			}
+		}
+		$out .= '</fieldset>' . "\n";
 		$out .= '<fieldset>' . "\n" . '<legend>Options panel</legend>' . "\n" . '<p>' . "\n";
 		$out .= '<label><input type="radio" name="opts" id="opt-opts-1" value="1" checked> Show this panel</label>' . "\n";
 		$out .= '<label><input type="radio" name="opts" id="opt-opts-0" value="0"> Hide this panel in the widget</label>' . "\n";
