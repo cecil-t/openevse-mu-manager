@@ -403,10 +403,10 @@ body {
 	border-radius: 8px;
 	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
 	margin: 0;
-	padding: 0.25em 0.8em;
+	padding: 0 0.45em;
 	color: #444;
-	font-size: 2em;
-	line-height: 1.25;
+	font-size: 5.6em;
+	line-height: 1.1;
 	font-family: Arial, Helvetica, sans-serif;
 	display: flex;
 	align-items: center;
@@ -431,7 +431,7 @@ body.compact .val { font-size: 4.2em; }
 body.compact .name { font-size: 2.1em; padding: 0.2em 0.25em; }
 body.compact .top { padding-bottom: 0; }
 body.compact .slot { padding: 0.2em; }
-body.compact .foot { font-size: 1.7em; padding: 0.15em 0.6em; }
+body.compact .foot { font-size: 4.8em; padding: 0 0.35em; }
 .options {
 	background: #fff;
 	border: 1px solid #ccc;
