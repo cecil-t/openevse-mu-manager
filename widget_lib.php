@@ -170,17 +170,27 @@ function oev_widget_build($units, $hb, $ustate){
 	$list = array(); $map = array(); $ch = 0; $pl = 0; $un = 0; $kw = 0.0;
 	foreach ($units as $unit) {
 		$id = (int)$unit['id']; $x = $byid[$id] ?? null;
-		$age = is_array($x) ? evse_lb_checkin_age($x) : null;
-		$known = is_array($x) && !empty($x['ok']) && $age !== null && $age <= OEV_WIDGET_STALE && ($x['state'] ?? null) !== null;
-		$u = array('id' => $id, 'name' => (string)$unit['name'], 'label' => oev_widget_label($unit['name']), 'group_id' => !empty($unit['group_id']) ? (int)$unit['group_id'] : (!empty($unit['loadgroupid']) ? (int)$unit['loadgroupid'] : 0), 'group' => (string)($unit['group'] ?? ''), 'status' => 'unknown', 'display' => '?', 'amps' => null, 'kw' => null, 'plugged' => null);
-		if ($known) {
+		$u = array('id' => $id, 'name' => (string)$unit['name'], 'label' => oev_widget_label($unit['name']), 'group_id' => !empty($unit['group_id']) ? (int)$unit['group_id'] : (!empty($unit['loadgroupid']) ? (int)$unit['loadgroupid'] : 0), 'group' => (string)($unit['group'] ?? ''), 'status' => 'unknown', 'display' => '?', 'amps' => null, 'kw' => null, 'plugged' => null, 'pill' => '', 'pill_cls' => '', 'pill_title' => '');
+		if (is_array($x) && $fresh) {
+			$view = evse_lb_pill($x);
+			$u['pill'] = $view['pill'];
+			$u['pill_cls'] = $view['pill_cls'];
+			$u['pill_title'] = $view['pill_title'];
+			$u['plugged'] = $view['plugged'];
 			$amps = isset($x['amps']) && is_numeric($x['amps']) ? (float)$x['amps'] : 0.0;
 			$us = $ustate[$id] ?? array();
 			$v = evse_volts($unit, $us['level'] ?? null); if ($v === null) $v = evse_volts_v($us['volts'] ?? null); if ($v === null) $v = 240;
-			$u['amps'] = round($amps, 1); $u['plugged'] = !empty($x['plugged']);
-			if ($amps >= 1) { $k = $amps * $v / 1000; $kw += $k; $ch++; $u['status'] = 'charging'; $u['kw'] = round($k, 1); $u['display'] = sprintf('%.1f', $k); }
-			elseif ($u['plugged']) { $pl++; $u['status'] = 'plugged'; $u['kw'] = 0.0; $u['display'] = "\u{1F50C}"; }
-			else { $u['status'] = 'idle'; $u['kw'] = 0.0; $u['display'] = '-'; }
+			$u['amps'] = round($amps, 1);
+			if ($view['charging']) {
+				$k = $amps * $v / 1000; $kw += $k; $ch++;
+				$u['status'] = 'charging'; $u['kw'] = round($k, 1); $u['display'] = sprintf('%.1f', $k);
+			} elseif ($view['code'] === -1 && !$view['paused']) {
+				$un++;
+			} elseif ($u['plugged']) {
+				$pl++; $u['status'] = 'plugged'; $u['kw'] = 0.0; $u['display'] = "\u{1F50C}";
+			} else {
+				$u['status'] = 'idle'; $u['kw'] = 0.0; $u['display'] = '-';
+			}
 		} else $un++;
 		$list[] = $u; $map['u' . $id] = $u;
 	}
@@ -217,7 +227,7 @@ function oev_widget_open($deny){
 }
 function oev_widget_public_unit($u){
 	$out = array();
-	foreach (array('id', 'name', 'label', 'status', 'display', 'amps', 'kw', 'plugged') as $k) $out[$k] = $u[$k] ?? null;
+	foreach (array('id', 'name', 'label', 'status', 'display', 'amps', 'kw', 'plugged', 'pill', 'pill_cls') as $k) $out[$k] = $u[$k] ?? null;
 	return $out;
 }
 function oev_widget_serve(){
@@ -545,9 +555,49 @@ body {
 	margin-top: 0.15em;
 }
 .charging .val { color: teal; }
-.idle .val { color: #888; }
-.plugged .val { color: #333; }
 .stale .val { color: #c06000; }
+.strow {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex: 0 0 auto;
+	max-width: 100%;
+	min-width: 0;
+	gap: 0.25em;
+	font-weight: bold;
+	line-height: 1.15;
+}
+.strow .plug {
+	flex: 0 0 auto;
+	display: flex;
+	align-items: center;
+}
+.strow .plug svg {
+	display: block;
+	width: 1em;
+	height: 1em;
+	margin: 0;
+}
+.st {
+	display: inline-block;
+	box-sizing: border-box;
+	max-width: 100%;
+	min-width: 0;
+	padding: 0.12em 0.4em;
+	border-radius: 0.8em;
+	background: rgba(136, 136, 136, 0.16);
+	color: #555;
+	font-weight: bold;
+	font-style: normal;
+	line-height: 1.15;
+	overflow-wrap: break-word;
+	text-align: center;
+}
+.st.s1 { background: rgba(0, 170, 0, 0.15); color: #060; }
+.st.s2 { background: rgba(184, 224, 74, 0.28); color: #3d5208; }
+.st.s3 { background: rgba(0, 170, 170, 0.18); color: #045a5a; }
+.st.s254, .st.s255 { background: rgba(136, 34, 221, 0.13); color: #5a1a96; }
+.st.serr { background: rgba(255, 34, 34, 0.13); color: #a11; }
 .num svg {
 	display: block;
 	width: 0.85em;
@@ -674,11 +724,13 @@ CSS;
 				. $sel . ' .header h1 { font-size: ' . oev_widget_vu($w, $h, 4.5) . '; }' . "\n"
 				. $sel . ' .header .sub { font-size: ' . oev_widget_vu($w, $h, 1.6) . '; }' . "\n"
 				. $sel . ' .name { font-size: ' . oev_widget_vu($w, $h, 2.7) . '; }' . "\n"
+				. $sel . ' .strow { font-size: ' . oev_widget_vu($w, $h, 2.35) . '; }' . "\n"
 				. $sel . ' .val { font-size: ' . oev_widget_vu($w, $h, 5) . '; }' . "\n"
 				. $sel . ' .oev-foot, ' . $sel . ' .foot { font-size: ' . oev_widget_vu($w, $h, 4.4) . '; }' . "\n"
 				. 'body.compact ' . $sel . ' .header h1 { font-size: ' . oev_widget_vu($w, $h, 3.8) . '; }' . "\n"
 				. 'body.compact ' . $sel . ' .header .sub { font-size: ' . oev_widget_vu($w, $h, 1.4) . '; }' . "\n"
 				. 'body.compact ' . $sel . ' .when { font-size: ' . oev_widget_vu($w, $h, 3.4) . '; }' . "\n"
+				. 'body.compact ' . $sel . ' .strow { font-size: ' . oev_widget_vu($w, $h, 2.1) . '; }' . "\n"
 				. 'body.compact ' . $sel . ' .val { font-size: ' . oev_widget_vu($w, $h, 4.2) . '; }' . "\n"
 				. 'body.compact ' . $sel . ' .name { font-size: ' . oev_widget_vu($w, $h, 2.35) . '; }' . "\n"
 				. 'body.compact ' . $sel . ' .oev-foot, body.compact ' . $sel . ' .foot { font-size: ' . oev_widget_vu($w, $h, 3.8) . '; }' . "\n";
@@ -725,6 +777,45 @@ function oev_widget_title_html($home){
 	return '<h1>' . $t . '</h1>';
 }
 
+function oev_widget_pill_cls($c){
+	return in_array($c, array('s1', 's2', 's3', 's254', 's255', 'serr'), true) ? $c : 'serr';
+}
+
+// the value area: kW/amps unchanged while charging; other states use the dashboard status pill and a plug when connected
+function oev_widget_card_val($u, $opts){
+	$lab = oev_widget_card_display_name($u, $opts);
+	$pill = (string)($u['pill'] ?? '');
+	$pcls = oev_widget_pill_cls((string)($u['pill_cls'] ?? ''));
+	$ptitle = (string)($u['pill_title'] ?? '');
+	$plugged = !empty($u['plugged']);
+	$st = (string)($u['status'] ?? '');
+	$row = '';
+	if ($pill !== '') {
+		$plug = $plugged ? '<span class="plug" title="EV Connected">' . oev_widget_card_plug() . '</span>' : '';
+		$row = '<span class="strow">' . $plug . '<span class="st ' . h($pcls) . '"' . ($ptitle !== '' ? ' title="' . h($ptitle) . '"' : '') . '>' . h($pill) . '</span></span>';
+	}
+	// charging keeps today's kW/A typography and markup; a Charging pill would shrink or clip the value on a 4x2 / 6-column card
+	if ($st === 'charging') {
+		if ($opts['metric'] === 'amps') {
+			$num = sprintf('%.1f', (float)$u['amps']);
+			$aria = $lab . ', charging ' . $num . ' A';
+			$val = '<span class="num">' . h($num) . '</span><span class="unit">A</span>';
+		} else {
+			$num = sprintf('%.1f', (float)$u['kw']);
+			$aria = $lab . ', charging ' . $num . ' kW';
+			$val = '<span class="num">' . h($num) . '</span><span class="unit">kW</span>';
+		}
+		return array('html' => $val, 'aria' => $aria, 'class' => 'charging');
+	}
+	if ($row !== '') {
+		$aria = $lab . ', ' . $pill . ($plugged ? ', connected' : '');
+		$cls = ($st === 'unknown') ? 'stale' : ($st === 'plugged' ? 'plugged' : 'idle');
+		return array('html' => $row, 'aria' => $aria, 'class' => $cls);
+	}
+	if ($st === 'unknown') return array('html' => '<span class="num">?</span><span class="unit"></span>', 'aria' => $lab . ', no recent data', 'class' => 'stale');
+	return array('html' => '<span class="num">-</span><span class="unit"></span>', 'aria' => $lab . ', not connected', 'class' => 'idle');
+}
+
 function oev_widget_card_html($data, $opts, $k = ''){
 	list($shown, $chosen, $omitted) = oev_widget_card_pick($data['units'], $opts);
 	$stale = !empty($data['stale']);
@@ -763,30 +854,8 @@ function oev_widget_card_html($data, $opts, $k = ''){
 		}
 		$u = $shown[$i];
 		$lab = oev_widget_card_display_name($u, $opts);
-		$st = (string)$u['status'];
-		if ($st === 'charging') {
-			if ($opts['metric'] === 'amps') {
-				$num = sprintf('%.1f', (float)$u['amps']);
-				$aria = $lab . ', charging ' . $num . ' A';
-				$val = '<span class="num">' . h($num) . '</span><span class="unit">A</span>';
-			} else {
-				$num = sprintf('%.1f', (float)$u['kw']);
-				$aria = $lab . ', charging ' . $num . ' kW';
-				$val = '<span class="num">' . h($num) . '</span><span class="unit">kW</span>';
-			}
-		} elseif ($st === 'plugged') {
-			$aria = $lab . ', plugged in';
-			$val = '<span class="num">' . oev_widget_card_plug() . '</span><span class="unit"></span>';
-		} elseif ($st === 'unknown') {
-			$aria = $lab . ', no recent data';
-			$val = '<span class="num">?</span><span class="unit"></span>';
-			$st = 'stale';
-		} else {
-			$aria = $lab . ', not connected';
-			$val = '<span class="num">-</span><span class="unit"></span>';
-			$st = 'idle';
-		}
-		$out .= '<li class="slot" aria-label="' . h($aria) . '"><div class="slidebox card ' . h($st) . '"><span class="name">' . h($lab) . '</span><span class="val">' . $val . '</span></div></li>' . "\n";
+		$cell = oev_widget_card_val($u, $opts);
+		$out .= '<li class="slot" aria-label="' . h($cell['aria']) . '"><div class="slidebox card ' . h($cell['class']) . '"><span class="name">' . h($lab) . '</span><span class="val">' . $cell['html'] . '</span></div></li>' . "\n";
 	}
 	$out .= '</ul>' . "\n" . '</div>' . "\n";
 	if ($opts['sum'] || (!$shown && !$opts['title'] && $when === '')) {

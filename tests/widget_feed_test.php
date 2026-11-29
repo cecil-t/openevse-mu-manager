@@ -22,13 +22,17 @@ $hb = function($grouped, $mon, $age = 3) use ($now){ return array('time' => $now
 $d = oev_widget_build($units, $hb(array($e(1, 3, true, 46.3), $e(3, 254, false, 0), $e(4, 2, true, 0)), array($e(2, 1, false, 0, array('mqtt_seen' => $now - 99999)))), $ust);
 ck('ok and not stale', $d['ok'] === true && $d['stale'] === false && $d['age_s'] <= 5);
 ck('charging unit shows kW (46.3 A x 240 V)', $d['u']['u1']['status'] === 'charging' && $d['u']['u1']['display'] === '11.1' && $d['u']['u1']['kw'] === 11.1);
-ck('sleeping unit is idle', $d['u']['u3']['status'] === 'idle' && $d['u']['u3']['display'] === '-');
+ck('sleeping unit is idle and uses the dashboard Sleeping pill', $d['u']['u3']['status'] === 'idle' && $d['u']['u3']['display'] === '-' && $d['u']['u3']['pill'] === 'Sleeping' && $d['u']['u3']['pill_cls'] === 's254');
+ck('charging, not-charging and ready units use the dashboard pills', $d['u']['u1']['pill'] === 'Charging' && $d['u']['u1']['pill_cls'] === 's3' && $d['u']['u4']['pill'] === 'Not Charging' && $d['u']['u4']['pill_cls'] === 's2' && $d['u']['u2']['pill'] === 'Ready' && $d['u']['u2']['pill_cls'] === 's1');
 ck('plugged but not charging shows the plug', $d['u']['u4']['status'] === 'plugged' && $d['u']['u4']['display'] === "\u{1F50C}");
 ck('unit with old MQTT but fresh HTTP read is not unknown (monitor)', $d['u']['u2']['status'] === 'idle');
 ck('labels are the exact MU Manager unit names', $d['u']['u2']['label'] === 'Home: Bay 2 120v' && $d['u']['u3']['label'] === 'Home: Bay 3 (NACS)' && $d['u']['u3']['label'] === $d['u']['u3']['name']);
 ck('summary: 1 vehicle + plugged', $d['summary'] === "1 vehicle charging, 11.1 kW \u{00B7} 1 plugged in");
 ck('counts', $d['charging'] === 1 && $d['plugged_idle'] === 1 && $d['unknown'] === 0 && $d['kw'] === 11.1);
 ck('units list keeps the order given, keyed copy by id', count($d['units']) === 4 && $d['units'][1]['id'] === 2 && isset($d['u']['u4']));
+ck('evse_state_text covers every dashboard status', evse_state_text(0) === 'Starting' && evse_state_text(1) === 'Ready' && evse_state_text(2) === 'Not Charging' && evse_state_text(3) === 'Charging' && evse_state_text(4) === 'Error: Vent Required' && evse_state_text(5) === 'Error: Diode Check' && evse_state_text(6) === 'Error: GFCI Fault' && evse_state_text(7) === 'Error: Earth Ground' && evse_state_text(8) === 'Error: Stuck Relay' && evse_state_text(9) === 'Error: GFCI Test Failed' && evse_state_text(10) === 'Error: Over Temperature' && evse_state_text(11) === 'Error: Over Current' && evse_state_text(254) === 'Sleeping' && evse_state_text(255) === 'Disabled' && evse_state_text(99) === 'Error');
+$pR = evse_lb_pill(array('state' => 1, 'plugged' => false)); $pN = evse_lb_pill(array('state' => 2, 'plugged' => true)); $pC = evse_lb_pill(array('state' => 3, 'plugged' => true)); $pS = evse_lb_pill(array('state' => 254)); $pD = evse_lb_pill(array('state' => 255)); $pP = evse_lb_pill(array('state' => 254, 'lb_paused' => true)); $pE = evse_lb_pill(array('state' => 6)); $pX = evse_lb_pill(array('state' => null)); $p0 = evse_lb_pill(array('state' => 0));
+ck('evse_lb_pill matches the dashboard words and colour classes', $pR['pill'] === 'Ready' && $pR['pill_cls'] === 's1' && $pN['pill'] === 'Not Charging' && $pN['pill_cls'] === 's2' && $pN['plugged'] === true && $pC['pill'] === 'Charging' && $pC['charging'] === true && $pC['pill_cls'] === 's3' && $pS['pill'] === 'Sleeping' && $pS['pill_cls'] === 's254' && $pD['pill'] === 'Disabled' && $pD['pill_cls'] === 's255' && $pP['pill'] === 'Paused' && $pP['paused'] === true && $pP['pill_cls'] === 's254' && $pE['pill'] === 'Error: GFCI Fault' && $pE['pill_cls'] === 'serr' && $pX['pill'] === 'Connection Error' && $pX['pill_cls'] === 'serr' && $pX['code'] === -1 && $p0['pill'] === 'Starting' && $p0['pill_cls'] === 'serr');
 
 $d = oev_widget_build($units, $hb(array($e(1, 1, false, 0), $e(3, 1, false, 0), $e(4, 1, false, 0)), array($e(2, 1, false, 0))), $ust);
 ck('summary: none charging', $d['summary'] === 'No vehicles charging' && $d['charging'] === 0);
@@ -38,7 +42,7 @@ ck('120 V unit: 12 A is 1.4 kW, not 2.9', $d['u']['u2']['kw'] === 1.4 && $d['u']
 ck('summary: 3 vehicles, total kW', $d['summary'] === '3 vehicles charging, 13.4 kW' && abs($d['kw'] - (20 * 240 + 30 * 240 + 12 * 120) / 1000) < 0.06);
 
 $d = oev_widget_build($units, $hb(array($e(1, 3, true, 0.5)), array()), $ust);
-ck('under 1 A is not charging (plugged icon instead)', $d['u']['u1']['status'] === 'plugged');
+ck('a charging state still reports kW even under 1 A', $d['u']['u1']['status'] === 'charging' && $d['u']['u1']['pill'] === 'Charging' && $d['u']['u1']['display'] === '0.1');
 ck('missing from heartbeat = unknown, not polled', $d['u']['u3']['status'] === 'unknown' && $d['u']['u3']['display'] === '?' && $d['unknown'] === 3);
 ck('summary mentions unknown', strpos($d['summary'], '3 unknown') !== false);
 
@@ -47,7 +51,7 @@ ck('old heartbeat: stale, every unit unknown (no old numbers shown as live)', $d
 $d = oev_widget_build($units, null, array());
 ck('no heartbeat at all: stale, null age', $d['stale'] === true && $d['age_s'] === null && $d['updated'] === null && $d['summary'] === 'No recent data');
 $d = oev_widget_build($units, $hb(array($e(1, 3, true, 10, array('ok' => false)), $e(3, null, null, null), $e(4, 1, false, 0, array('last_ok' => $now - 500, 'mqtt_seen' => $now - 500))), array($e(2, 1, false, 0))), $ust);
-ck('unit not ok / no state / not checked in lately = unknown', $d['u']['u1']['status'] === 'unknown' && $d['u']['u3']['status'] === 'unknown' && $d['u']['u4']['status'] === 'unknown' && $d['u']['u2']['status'] === 'idle');
+ck('no state is Connection Error; a unit still in a fresh heartbeat keeps its dashboard status', $d['u']['u1']['status'] === 'charging' && $d['u']['u1']['pill'] === 'Charging' && $d['u']['u3']['status'] === 'unknown' && $d['u']['u3']['pill'] === 'Connection Error' && $d['u']['u3']['pill_cls'] === 'serr' && $d['u']['u4']['status'] === 'idle' && $d['u']['u4']['pill'] === 'Ready' && $d['u']['u2']['status'] === 'idle' && $d['u']['u2']['pill'] === 'Ready');
 $d = oev_widget_build(array(array('id' => 7, 'name' => 'Solo', 'volts_override' => 208)), $hb(array($e(7, 3, true, 10)), array()), array());
 ck('volts override (208 V) and a name with no site prefix', $d['u']['u7']['kw'] === 2.1 && $d['u']['u7']['label'] === 'Solo');
 $d = oev_widget_build(array(array('id' => 8, 'name' => 'NoLevel')), $hb(array($e(8, 3, true, 10)), array()), array());
@@ -56,12 +60,12 @@ $js = json_encode(oev_widget_build($units, $hb(array($e(1, 3, true, 46.3)), arra
 ck('json is ASCII (emoji escaped, safe for any reader)', preg_match('/^[\x20-\x7e]*$/', $js) === 1 && json_decode($js, true)['ok'] === true);
 
 $labu = array(
-	array('id' => 4, 'name' => '1F', 'label' => '1F', 'group_id' => 1, 'group' => 'House', 'status' => 'idle', 'kw' => 0, 'amps' => 0),
-	array('id' => 2, 'name' => '120v', 'label' => '120v', 'group_id' => 0, 'group' => '', 'status' => 'idle', 'kw' => 0, 'amps' => 0),
+	array('id' => 4, 'name' => '1F', 'label' => '1F', 'group_id' => 1, 'group' => 'House', 'status' => 'idle', 'kw' => 0, 'amps' => 0, 'plugged' => false, 'pill' => 'Ready', 'pill_cls' => 's1', 'pill_title' => evse_state_tip(1)),
+	array('id' => 2, 'name' => '120v', 'label' => '120v', 'group_id' => 0, 'group' => '', 'status' => 'idle', 'kw' => 0, 'amps' => 0, 'plugged' => false, 'pill' => 'Ready', 'pill_cls' => 's1', 'pill_title' => evse_state_tip(1)),
 	array('id' => 5, 'name' => '2F', 'label' => '2F', 'group_id' => 1, 'group' => 'House', 'status' => 'unknown', 'kw' => null, 'amps' => null),
-	array('id' => 3, 'name' => '3F', 'label' => '3F', 'group_id' => 1, 'group' => 'House', 'status' => 'plugged', 'kw' => 0, 'amps' => 0),
-	array('id' => 1, 'name' => '3R', 'label' => '3R', 'group_id' => 1, 'group' => 'House', 'status' => 'charging', 'kw' => 11.1, 'amps' => 46.3),
-	array('id' => 9, 'name' => 'Extra', 'label' => 'Extra', 'group_id' => 1, 'group' => 'House', 'status' => 'idle', 'kw' => 0, 'amps' => 0),
+	array('id' => 3, 'name' => '3F', 'label' => '3F', 'group_id' => 1, 'group' => 'House', 'status' => 'plugged', 'kw' => 0, 'amps' => 0, 'plugged' => true, 'pill' => 'Not Charging', 'pill_cls' => 's2', 'pill_title' => evse_state_tip(2)),
+	array('id' => 1, 'name' => '3R', 'label' => '3R', 'group_id' => 1, 'group' => 'House', 'status' => 'charging', 'kw' => 11.1, 'amps' => 46.3, 'plugged' => true, 'pill' => 'Charging', 'pill_cls' => 's3', 'pill_title' => evse_state_tip(3)),
+	array('id' => 9, 'name' => 'Extra', 'label' => 'Extra', 'group_id' => 1, 'group' => 'House', 'status' => 'idle', 'kw' => 0, 'amps' => 0, 'plugged' => false, 'pill' => 'Sleeping', 'pill_cls' => 's254', 'pill_title' => evse_state_tip(254)),
 );
 ck('card order is load group then name, with ungrouped units last', array_column(oev_widget_card_sort($labu), 'label') === array('1F', '2F', '3F', '3R', 'Extra', '120v'));
 $allon = array('selected' => array(4=>true,2=>true,5=>true,3=>true,1=>true,9=>true), 'cap' => 8, 'names' => array());
@@ -85,7 +89,7 @@ ck('the OpenEVSE title links to the MU Manager home page in slash form', oev_wid
 ck('the title link does not carry the widget key', strpos(oev_widget_title_html('https://home.hasslers.net/openevse/'), '?') === false && strpos(oev_widget_title_html('https://home.hasslers.net/openevse/'), 'k=') === false && strpos(oev_widget_title_html('https://home.hasslers.net/openevse/'), 'should-not-appear') === false);
 
 ck('widget view does not put the key in the HTML', strpos($html0, 'should-not-appear') === false && strpos($html0, 'secret') === false);
-ck('charging card shows kW, plugged shows a plug, idle a dash, stale a question mark', strpos($html0, '11.1') !== false && strpos($html0, 'kW') !== false && strpos($html0, 'aria-label="3F, plugged in"') !== false && strpos($html0, 'viewBox="0 0 24 24"') !== false && strpos($html0, 'aria-label="120v, not connected"') !== false && strpos($html0, 'aria-label="2F, no recent data"') !== false && strpos($html0, 'class="slidebox card stale"') !== false);
+ck('charging card shows kW, plugged shows a plug, idle a dash, stale a question mark', strpos($html0, '<span class="num">11.1</span><span class="unit">kW</span>') !== false && strpos($html0, 'aria-label="3R, charging 11.1 kW"') !== false && strpos($html0, 'class="st s3"') === false && strpos($html0, 'class="st s2"') !== false && strpos($html0, '>Not Charging</span>') !== false && strpos($html0, 'aria-label="3F, Not Charging, connected"') !== false && strpos($html0, 'viewBox="0 0 24 24"') !== false && strpos($html0, 'class="st s1"') !== false && strpos($html0, '>Ready</span>') !== false && strpos($html0, 'aria-label="120v, Ready"') !== false && strpos($html0, 'class="st s254"') !== false && strpos($html0, '>Sleeping</span>') !== false && strpos($html0, 'aria-label="2F, no recent data"') !== false && strpos($html0, 'class="slidebox card stale"') !== false);
 ck('kW and A sit in a unit line under the number, and each charger is its own slidebox card', strpos($html0, '<span class="num">11.1</span><span class="unit">kW</span>') !== false && substr_count($html0, 'class="slidebox card ') === 6);
 ck('updated time is on the widget', strpos($html0, '4:15 PM') !== false);
 $optsA = $opts0; $optsA['metric'] = 'amps';
@@ -94,7 +98,7 @@ ck('amps option shows amps instead of kW for charging', strpos($htmlA, 'aria-lab
 $optsC = $opts0; $optsC['cap'] = 2; $optsC['cols'] = 2; $optsC['rows'] = 1; $optsC['panel'] = true; $optsC['cfg'] = true;
 $htmlC = oev_widget_card_html($cdata, $optsC, 'abc');
 ck('size cap note is in the options panel and the summary', strpos($htmlC, 'left off so the cards stay readable') !== false && strpos($htmlC, 'showing 2 of 6 selected') !== false);
-ck('cap leaves later chargers off the card row', strpos($htmlC, 'aria-label="1F, not connected"') !== false && strpos($htmlC, 'aria-label="2F, no recent data"') !== false && strpos($htmlC, 'aria-label="3F, plugged in"') === false);
+ck('cap leaves later chargers off the card row', strpos($htmlC, 'aria-label="1F, Ready"') !== false && strpos($htmlC, 'aria-label="2F, no recent data"') !== false && strpos($htmlC, 'aria-label="3F, Not Charging, connected"') === false);
 ck('options form keeps the key as a hidden field and lists every charger', strpos($htmlC, 'name="k" value="abc"') !== false && strpos($htmlC, 'name="u9"') !== false && strpos($htmlC, 'Chargers to include') !== false);
 ck('options form is GET and has no login cookie language', strpos($htmlC, 'method="get"') !== false && strpos($htmlC, 'Set-Cookie') === false);
 
@@ -128,7 +132,7 @@ ck('updated time sits upper left in the header, the title is centered, and the t
 $css0 = oev_widget_card_css();
 ck('html disables text autosizing', strpos($css0, 'text-size-adjust: 100%') !== false);
 ck('the HTML root also sets the webkit text-size-adjust some webviews still need', strpos($html0, '<html lang="en" style="-webkit-text-size-adjust:100%">') !== false);
-ck('widget type is sized in container-tied vw units, not em a webview can inflate', strpos($css0, '.size-4x2 .name { font-size: ' . oev_widget_vu(20, 12, 2.7) . '; }') !== false && strpos($css0, '.size-4x2 .oev-foot, .size-4x2 .foot { font-size: ' . oev_widget_vu(20, 12, 4.4) . '; }') !== false && strpos($css0, 'font-size: 2.4em') === false && strpos($css0, 'font-size: 4.4em') === false);
+ck('widget type is sized in container-tied vw units, not em a webview can inflate', strpos($css0, '.size-4x2 .name { font-size: ' . oev_widget_vu(20, 12, 2.7) . '; }') !== false && strpos($css0, '.size-4x2 .val { font-size: ' . oev_widget_vu(20, 12, 5) . '; }') !== false && strpos($css0, '.size-4x2 .oev-foot, .size-4x2 .foot { font-size: ' . oev_widget_vu(20, 12, 4.4) . '; }') !== false && strpos($css0, 'font-size: 2.4em') === false && strpos($css0, 'font-size: 4.4em') === false);
 ck('the name band can wrap two full lines and does not shrink under the value', preg_match('/\.name \{[^}]*max-height: 2\.86em;[^}]*flex: 0 0 auto;/s', $css0) === 1);
 ck('card column widths are scoped to the card grid, not the container size class', strpos($css0, '.cards.cols-3 .slot { width: 33.33%; }') !== false && strpos($css0, '.cards.cols-4 .slot { width: 25%; }') !== false);
 ck('the OpenEVSE title link keeps the existing colors and has no underline', preg_match('/\.header h1 a \{[^}]*color: inherit;[^}]*text-decoration: none;/s', $css0) === 1);
@@ -201,7 +205,7 @@ ck('Bay 3 plugged in', $j['u']['u3']['status'] === 'plugged');
 ck('summary line', $j['summary'] === "2 vehicles charging, 12.6 kW \u{00B7} 1 plugged in");
 foreach (array('192.0.2', 'fixtureuser', 'fixture-secret-pw', 'evseurl', 'password', explode('.', $key)[1], 'token', 'secret') as $bad) ck("nothing private in the answer: no '$bad'", stripos($b, $bad) === false);
 ck('only widget fields at the top', array_keys($j) === array('ok', 'stale', 'age_s', 'updated', 'time', 'charging', 'plugged_idle', 'unknown', 'kw', 'summary', 'units', 'u'));
-ck('only widget fields per unit', array_keys($j['units'][0]) === array('id', 'name', 'label', 'status', 'display', 'amps', 'kw', 'plugged'));
+ck('only widget fields per unit', array_keys($j['units'][0]) === array('id', 'name', 'label', 'status', 'display', 'amps', 'kw', 'plugged', 'pill', 'pill_cls'));
 list($c, $h, $b) = $get('/widget/feed.php?k=' . $key . '&t=123'); ck('extra cache-busting parameter is ignored', $c === 200);
 list($c, , $b) = $get('/widget/feed.php'); ck('no key: 403, one plain answer', $c === 403 && json_decode($b, true) === array('ok' => false, 'error' => 'Not allowed'));
 list($c, , $b2) = $get('/widget/feed.php?k=' . substr($key, 0, 16) . '.' . str_repeat('0', 48)); ck('right selector, wrong key: 403, same answer', $c === 403 && $b2 === $b);

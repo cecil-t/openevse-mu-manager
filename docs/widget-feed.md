@@ -12,8 +12,7 @@ they share the same widget key.
 
 `widget/card.php` is the page to point a home-screen widget at. It is server-rendered HTML (it does not need
 JavaScript). It uses the same MU Manager look (Arial, a calm light background, the OpenEVSE title, and a green name band on each card) and shows
-one card per charger: kW in teal when charging, a plug icon when plugged in and idle, a gray dash when not
-connected, and an amber question mark when the reading is stale. A footer line summarizes only the chargers
+one card per charger: kW (or amps) in teal when charging, at the same size as before, and for every other state the same status label and colours the MU Manager dashboard uses (Ready, Not Charging, Sleeping, Disabled, Paused, Connection Error, and the fault names), with a plug icon when a vehicle is connected. An amber question mark is shown when there is no recent data. A footer line summarizes only the chargers
 on the widget. The updated time (when shown) sits in the upper left, and the OpenEVSE title is centered, so the top-right corner stays clear of a screenshot-widget refresh button. The title is a plain link to the MU Manager home page (the site address, with a trailing slash) and does not include the widget key.
 
 Each card shows the exact MU Manager unit name, unless you set a custom name in the options. Open the address in a browser to change options (title, summary, updated time, kW or amps, smaller text,
@@ -52,6 +51,7 @@ sets no cookie, never redirects, and answers `403` with the same message for a m
 - `units` is the list, by name. `u` is the same units keyed `u<id>`, so a widget can pick one by its id.
 - `status` is `charging` (1 A or more), `plugged` (plugged in, not charging), `idle`, or `unknown`.
 - `display` is ready to show: kW with one decimal, a plug symbol, a dash, or `?`.
+- `pill` and `pill_cls` are the dashboard status label and colour class (the card uses these for every state except charging, where the kW or amps stay as they were).
 - kW is amps times the volts MU Manager already uses for that unit (the one voltage rule in `volts_lib.php`).
 
 ## Where the numbers come from
