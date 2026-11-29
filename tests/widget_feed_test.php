@@ -95,10 +95,15 @@ ck('cap leaves later chargers off the card row', strpos($htmlC, 'aria-label="1F,
 ck('options form keeps the key as a hidden field and lists every charger', strpos($htmlC, 'name="k" value="abc"') !== false && strpos($htmlC, 'name="u9"') !== false && strpos($htmlC, 'Chargers to include') !== false);
 ck('options form is GET and has no login cookie language', strpos($htmlC, 'method="get"') !== false && strpos($htmlC, 'Set-Cookie') === false);
 
-ck('4x2 grid always has eight slots, even when fewer chargers are on it', substr_count($html0, 'class="slot') === 8 && substr_count($html0, 'class="slot empty"') === 2 && strpos($html0, 'cols-4 rows-2') !== false && substr_count($html0, 'class="slidebox card ') === 6);
+ck('5 chargers in a 4x2 widget use three card columns (3 + 2)', oev_widget_card_grid_cols(5, 4, 2) === 3 && oev_widget_card_grid_cols(6, 4, 2) === 3 && oev_widget_card_grid_cols(7, 4, 2) === 4 && oev_widget_card_grid_cols(8, 4, 2) === 4 && oev_widget_card_grid_cols(2, 4, 2) === 1 && oev_widget_card_grid_cols(0, 4, 2) === 1);
+ck('6 chargers in a 4x2 widget use a 3-column card grid inside the fixed 4x2 container', substr_count($html0, 'class="slot') === 6 && substr_count($html0, 'class="slot empty"') === 0 && strpos($html0, 'class="frame size-4x2 cols-4 rows-2"') !== false && strpos($html0, 'class="cards cols-3 rows-2"') !== false && substr_count($html0, 'class="slidebox card ') === 6);
 $opts4 = $opts0; $opts4['selected'] = array(1 => true, 2 => false, 3 => true, 4 => true, 5 => false, 9 => true);
 $html4 = oev_widget_card_html($cdata, $opts4, '');
-ck('turning chargers off keeps the 4x2 grid; remaining cards do not resize', substr_count($html4, 'class="slot') === 8 && substr_count($html4, 'class="slidebox card ') === 4 && substr_count($html4, 'class="slot empty"') === 4 && strpos($html4, 'cols-4 rows-2') !== false);
+ck('4 chargers in a 4x2 widget use two wider columns inside the same 4x2 container', substr_count($html4, 'class="slot') === 4 && substr_count($html4, 'class="slidebox card ') === 4 && substr_count($html4, 'class="slot empty"') === 0 && strpos($html4, 'class="frame size-4x2 cols-4 rows-2"') !== false && strpos($html4, 'class="cards cols-2 rows-2"') !== false);
+$opts5 = $opts0; $opts5['selected'] = array(1 => true, 2 => false, 3 => true, 4 => true, 5 => true, 9 => true);
+$html5 = oev_widget_card_html($cdata, $opts5, '');
+ck('5 chargers in a 4x2 widget lay out as 3 + 2, with one empty slot and no change to the container', substr_count($html5, 'class="slot') === 6 && substr_count($html5, 'class="slidebox card ') === 5 && substr_count($html5, 'class="slot empty"') === 1 && strpos($html5, 'class="frame size-4x2 cols-4 rows-2"') !== false && strpos($html5, 'class="cards cols-3 rows-2"') !== false);
+ck('the custom-name limit stays 16; a 6-column card is still the narrowest', OEV_WIDGET_NAME_MAX === 16);
 ck('the widget has a calm background, not the circuit-board image', strpos(oev_widget_card_css(), 'circuit') === false && strpos(oev_widget_card_css(), '#e8e8e8') !== false);
 ck('unit names sit on the MU Manager green header band', strpos(oev_widget_card_css(), 'background: #00706f') !== false && strpos($html0, 'class="name">3R<') !== false);
 $optsN = $opts0; $optsN['names'] = array(1 => 'Front', 3 => oev_widget_custom_name('A very long custom name XXX'));
@@ -122,6 +127,7 @@ ck('html disables text autosizing', strpos($css0, 'text-size-adjust: 100%') !== 
 ck('the HTML root also sets the webkit text-size-adjust some webviews still need', strpos($html0, '<html lang="en" style="-webkit-text-size-adjust:100%">') !== false);
 ck('widget type is sized in container-tied vw units, not em a webview can inflate', strpos($css0, '.size-4x2 .name { font-size: ' . oev_widget_vu(20, 12, 2.7) . '; }') !== false && strpos($css0, '.size-4x2 .oev-foot, .size-4x2 .foot { font-size: ' . oev_widget_vu(20, 12, 4.4) . '; }') !== false && strpos($css0, 'font-size: 2.4em') === false && strpos($css0, 'font-size: 4.4em') === false);
 ck('the name band can wrap two full lines and does not shrink under the value', preg_match('/\.name \{[^}]*max-height: 2\.86em;[^}]*flex: 0 0 auto;/s', $css0) === 1);
+ck('card column widths are scoped to the card grid, not the container size class', strpos($css0, '.cards.cols-3 .slot { width: 33.33%; }') !== false && strpos($css0, '.cards.cols-4 .slot { width: 25%; }') !== false);
 
 
 /* ---------- 2) the real feed over HTTP ---------- */
@@ -236,9 +242,9 @@ ck('card 1x1 with three selected shows only the first and notes it in the summar
 ck('card 1x1 summary counts only the included charger (one charging, no Bay 2 kW)', strpos($b, '1 vehicle charging, 11.1 kW') !== false && strpos($b, '12.6') === false);
 
 list($c, , $b) = $get('/widget/card.php?k=' . $key . '&opts=0&cols=4&rows=2');
-ck('live 4x2 with three fixture units still lays out eight slots', $c === 200 && strpos($b, 'cols-4 rows-2') !== false && substr_count($b, 'class="slot') === 8 && substr_count($b, 'class="slidebox card ') === 3 && substr_count($b, 'class="slot empty"') === 5);
+ck('live 4x2 with three fixture units uses two card columns inside the 4x2 container', $c === 200 && strpos($b, 'class="frame size-4x2 cols-4 rows-2"') !== false && strpos($b, 'class="cards cols-2 rows-2"') !== false && substr_count($b, 'class="slot') === 4 && substr_count($b, 'class="slidebox card ') === 3 && substr_count($b, 'class="slot empty"') === 1);
 list($c, , $b2) = $get('/widget/card.php?k=' . $key . '&opts=0&cols=4&rows=2&u1=1&u3=1');
-ck('live 4x2 with two chargers selected keeps eight slots and the same grid class', $c === 200 && strpos($b2, 'cols-4 rows-2') !== false && substr_count($b2, 'class="slot') === 8 && substr_count($b2, 'class="slidebox card ') === 2 && substr_count($b2, 'class="slot empty"') === 6);
+ck('live 4x2 with two chargers selected uses one card column inside the same 4x2 container', $c === 200 && strpos($b2, 'class="frame size-4x2 cols-4 rows-2"') !== false && strpos($b2, 'class="cards cols-1 rows-2"') !== false && substr_count($b2, 'class="slot') === 2 && substr_count($b2, 'class="slidebox card ') === 2 && substr_count($b2, 'class="slot empty"') === 0);
 list($c, , $panel) = $get('/widget/card.php?k=' . $key . '&u1=1&u2=1&u3=1&cols=1&rows=1');
 ck('options panel explains the size cap', $c === 200 && strpos($panel, 'left off so the cards stay readable') !== false && strpos($panel, 'This 1×1 size is a fixed widget container') !== false);
 
