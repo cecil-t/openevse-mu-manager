@@ -582,6 +582,7 @@ body {
 	margin: 0;
 }
 .charging .val { color: teal; }
+.charging .val .plug { color: #333; }
 .stale .val { color: #c06000; }
 .strow {
 	display: flex;
