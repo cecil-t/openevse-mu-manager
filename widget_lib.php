@@ -297,7 +297,7 @@ body {
 .top {
 	display: grid;
 	grid-template-columns: minmax(48px, 1fr) auto minmax(48px, 1fr);
-	align-items: start;
+	align-items: center;
 	flex: 0 0 auto;
 	box-sizing: border-box;
 	height: max(13%, 48px);
@@ -306,7 +306,7 @@ body {
 }
 .when {
 	justify-self: start;
-	align-self: start;
+	align-self: center;
 	margin: 0;
 	padding: 0;
 	color: #666;
@@ -316,6 +316,7 @@ body {
 }
 .corner {
 	justify-self: end;
+	align-self: start;
 	width: 48px;
 	height: 48px;
 	min-width: 48px;
@@ -524,27 +525,36 @@ body.compact .foot { font-size: 3.8em; padding: 0 0.4em; }
 }
 .options .gname {
 	font-weight: bold;
-	margin: 10px 0 4px 0;
+	margin: 12px 0 6px 0;
 	color: #333;
 }
 .options .crow {
-	display: flex;
-	align-items: center;
-	margin: 0 0 6px 0;
+	display: block;
+	margin: 0 0 12px 0;
 }
-.options .crow label {
-	display: inline-block;
-	margin: 0 8px 0 0;
-	min-width: 0;
-	flex: 0 1 auto;
+.options .crow .cline {
+	margin: 0 0 4px 0;
 }
-.options .crow input[type="text"] {
+.options .crow .cline label {
+	display: inline;
+	margin: 0;
+}
+.options .crow .cname {
+	margin: 0;
+}
+.options .crow .cname label {
+	display: block;
+	margin: 0 0 2px 0;
+	color: #555;
+	font-size: 14px;
+}
+.options .crow .cname input[type="text"] {
+	display: block;
 	box-sizing: border-box;
-	flex: 1 1 auto;
-	min-width: 8em;
-	max-width: 18em;
+	width: 100%;
+	max-width: 100%;
 	font-size: 16px;
-	padding: 3px 6px;
+	padding: 6px 8px 6px 8px;
 }
 .options .note {
 	color: #666;
@@ -724,10 +734,10 @@ function oev_widget_card_html($data, $opts, $k = ''){
 				$id = (int)$u['id']; $on = !empty($opts['selected'][$id]);
 				$real = (string)($u['name'] ?? $u['label'] ?? '');
 				$custom = (string)($opts['names'][$id] ?? '');
-				$out .= '<p class="crow">' . "\n";
-				$out .= '<label><input type="checkbox" name="u' . $id . '" id="u' . $id . '" value="1"' . ($on ? ' checked' : '') . ' data-unit="' . $id . '"> ' . h($real) . '</label>' . "\n";
-				$out .= '<input type="text" name="n' . $id . '" id="n' . $id . '" value="' . h($custom) . '" maxlength="' . (int)OEV_WIDGET_NAME_MAX . '" size="18" aria-label="Custom name for ' . h($real) . '">' . "\n";
-				$out .= '</p>' . "\n";
+				$out .= '<div class="crow">' . "\n";
+				$out .= '<p class="cline"><label><input type="checkbox" name="u' . $id . '" id="u' . $id . '" value="1"' . ($on ? ' checked' : '') . ' data-unit="' . $id . '"> ' . h($real) . '</label></p>' . "\n";
+				$out .= '<p class="cname"><label for="n' . $id . '">Custom name</label> <input type="text" name="n' . $id . '" id="n' . $id . '" value="' . h($custom) . '" maxlength="' . (int)OEV_WIDGET_NAME_MAX . '"></p>' . "\n";
+				$out .= '</div>' . "\n";
 			}
 		}
 		$out .= '</fieldset>' . "\n";
