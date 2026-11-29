@@ -366,9 +366,7 @@ body {
 	margin: 0 auto;
 	max-height: calc(100vh - 3vw);
 	background: #e8e8e8;
-	border: 1px solid #ccc;
 	border-radius: 16px;
-	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
 	overflow: hidden;
 }
 .stage {

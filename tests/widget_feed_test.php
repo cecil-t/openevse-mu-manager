@@ -110,6 +110,7 @@ ck('the charger list is grouped, has custom-name fields, and escapes values', st
 ck('oev_widget_custom_name trims and truncates', oev_widget_custom_name("  ok  ") === 'ok' && strlen(oev_widget_custom_name(str_repeat('W', 40))) === OEV_WIDGET_NAME_MAX);
 
 ck('the 4x2 page has a fixed-aspect widget container around the title, cards and summary', strpos($html0, 'class="frame size-4x2 cols-4 rows-2"') !== false && strpos($html0, 'class="stage"') !== false && strpos(oev_widget_card_css(), 'aspect-ratio: 20 / 12') !== false);
+ck('the widget container has no outer border or outline shadow', preg_match('/\.frame \{[^}]*\}/s', oev_widget_card_css(), $fm) === 1 && strpos($fm[0], 'border:') === false && strpos($fm[0], 'box-shadow:') === false && strpos($fm[0], 'outline:') === false && strpos($fm[0], 'border-radius: 16px') !== false);
 ck('the options panel sits outside the widget container', strpos($htmlC, 'class="frame size-2x1') !== false && strpos($htmlC, '</div></div>') === false && preg_match('/class="frame size-2x1[^"]*">.*<\/div>\s*<form id="opts"/s', $htmlC) && strpos($htmlC, '<form id="opts"') > strpos($htmlC, 'class="frame size-2x1'));
 $optsHide = $opts0; $optsHide['title'] = false; $optsHide['sum'] = false; $optsHide['time'] = false;
 $htmlHide = oev_widget_card_html($cdata, $optsHide, '');
