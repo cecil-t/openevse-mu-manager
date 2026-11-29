@@ -106,7 +106,7 @@ $htmlN = oev_widget_card_html($cdata, $optsN, '');
 ck('a custom name replaces the unit name; longer ones are cut to the limit', strpos($htmlN, 'class="name">Front<') !== false && strpos($htmlN, 'class="name">3R<') === false && strpos($htmlN, 'class="name">3F<') === false && strpos($htmlN, 'class="name">' . oev_widget_custom_name('A very long custom name XXX') . '<') !== false && strlen(oev_widget_custom_name('A very long custom name XXX')) === OEV_WIDGET_NAME_MAX);
 $optsX = $opts0; $optsX['panel'] = true; $optsX['cfg'] = true; $optsX['names'] = array(1 => '<b>x</b>');
 $htmlX = oev_widget_card_html($cdata, $optsX, 'abc');
-ck('the charger list is grouped, has custom-name fields, and escapes values', strpos($htmlX, 'class="gname">House<') !== false && strpos($htmlX, 'class="gname">No load group<') !== false && strpos($htmlX, 'Custom name (max ' . OEV_WIDGET_NAME_MAX . ' characters)') !== false && strpos($htmlX, 'name="n1"') !== false && strpos($htmlX, 'size="18"') !== false && strpos($htmlX, 'aria-label="Custom name for') !== false && strpos($htmlX, 'class="crow"') !== false && strpos($htmlX, 'maxlength="' . OEV_WIDGET_NAME_MAX . '"') !== false && strpos($htmlX, 'value="&lt;b&gt;x&lt;/b&gt;"') !== false && strpos($htmlX, 'value="<b>x</b>"') === false);
+ck('the charger list is grouped, has custom-name fields, and escapes values', strpos($htmlX, 'class="gname">House<') !== false && strpos($htmlX, 'class="gname">No load group<') !== false && strpos($htmlX, 'Custom name (max ' . OEV_WIDGET_NAME_MAX . ' characters)') !== false && strpos($htmlX, 'name="n1"') !== false && strpos($htmlX, 'size="' . OEV_WIDGET_NAME_MAX . '"') !== false && strpos($htmlX, 'aria-label="Custom name for') !== false && strpos($htmlX, 'class="crow"') !== false && strpos($htmlX, 'maxlength="' . OEV_WIDGET_NAME_MAX . '"') !== false && strpos($htmlX, 'value="&lt;b&gt;x&lt;/b&gt;"') !== false && strpos($htmlX, 'value="<b>x</b>"') === false);
 ck('oev_widget_custom_name trims and truncates', oev_widget_custom_name("  ok  ") === 'ok' && strlen(oev_widget_custom_name(str_repeat('W', 40))) === OEV_WIDGET_NAME_MAX);
 
 ck('the 4x2 page has a fixed-aspect widget container around the title, cards and summary', strpos($html0, 'class="frame size-4x2 cols-4 rows-2"') !== false && strpos($html0, 'class="stage"') !== false && strpos(oev_widget_card_css(), 'aspect-ratio: 20 / 12') !== false);
@@ -120,8 +120,8 @@ ck('updated time sits upper left in the header, the title is centered, and the t
 $css0 = oev_widget_card_css();
 ck('html disables text autosizing', strpos($css0, 'text-size-adjust: 100%') !== false);
 ck('the HTML root also sets the webkit text-size-adjust some webviews still need', strpos($html0, '<html lang="en" style="-webkit-text-size-adjust:100%">') !== false);
-ck('widget type is sized in container-tied vw units, not em a webview can inflate', strpos($css0, '.size-4x2 .name { font-size: ' . oev_widget_vu(20, 12, 2.4) . '; }') !== false && strpos($css0, '.size-4x2 .oev-foot, .size-4x2 .foot { font-size: ' . oev_widget_vu(20, 12, 4.4) . '; }') !== false && strpos($css0, 'font-size: 2.4em') === false && strpos($css0, 'font-size: 4.4em') === false);
-ck('the name band can wrap two full lines and does not shrink under the value', preg_match('/\.name \{[^}]*max-height: 2\.3em;[^}]*flex: 0 0 auto;/s', $css0) === 1);
+ck('widget type is sized in container-tied vw units, not em a webview can inflate', strpos($css0, '.size-4x2 .name { font-size: ' . oev_widget_vu(20, 12, 2.7) . '; }') !== false && strpos($css0, '.size-4x2 .oev-foot, .size-4x2 .foot { font-size: ' . oev_widget_vu(20, 12, 4.4) . '; }') !== false && strpos($css0, 'font-size: 2.4em') === false && strpos($css0, 'font-size: 4.4em') === false);
+ck('the name band can wrap two full lines and does not shrink under the value', preg_match('/\.name \{[^}]*max-height: 2\.86em;[^}]*flex: 0 0 auto;/s', $css0) === 1);
 
 
 /* ---------- 2) the real feed over HTTP ---------- */
@@ -245,7 +245,7 @@ ck('options panel explains the size cap', $c === 200 && strpos($panel, 'left off
 list($c, , $b) = $get('/widget/card.php?k=' . $key . '&opts=0&n1=Front');
 ck('card honors a custom name from the query string', $c === 200 && strpos($b, 'class="name">Front<') !== false && strpos($b, 'class="name">Fixture: Bay 1<') === false);
 list($c, , $panel) = $get('/widget/card.php?k=' . $key . '&u1=1&u2=1&u3=1&cols=1&rows=1');
-ck('options form groups chargers by load group and shows the custom-name limit', $c === 200 && strpos($panel, 'class="gname">Fixture group<') !== false && strpos($panel, 'class="gname">No load group<') !== false && strpos($panel, 'Fixture: Bay 1') !== false && strpos($panel, 'Fixture: Bay 2 120v') !== false && strpos($panel, 'name="n2"') !== false && strpos($panel, 'size="18"') !== false && strpos($panel, 'aria-label="Custom name for') !== false && strpos($panel, 'Custom name (max 18 characters)') !== false);
+ck('options form groups chargers by load group and shows the custom-name limit', $c === 200 && strpos($panel, 'class="gname">Fixture group<') !== false && strpos($panel, 'class="gname">No load group<') !== false && strpos($panel, 'Fixture: Bay 1') !== false && strpos($panel, 'Fixture: Bay 2 120v') !== false && strpos($panel, 'name="n2"') !== false && strpos($panel, 'size="' . OEV_WIDGET_NAME_MAX . '"') !== false && strpos($panel, 'aria-label="Custom name for') !== false && strpos($panel, 'Custom name (max ' . OEV_WIDGET_NAME_MAX . ' characters)') !== false);
 
 $key2 = $mk('Second widget');
 $bay1 = (string)$cfg->query('SELECT name FROM evses WHERE id = 1')->fetchColumn();
@@ -262,6 +262,14 @@ list($c, , $ov) = $get('/widget/card.php?k=' . $key2 . '&opts=0&n1=Temp');
 ck('a query-string name still overrides the saved name without writing the unit name', $c === 200 && strpos($ov, 'class="name">Temp<') !== false);
 $still = json_decode((string)$cfg->query('SELECT card_opts FROM widget_keys WHERE selector = ' . $cfg->quote(explode('.', $key2)[0]))->fetchColumn(), true);
 ck('an override without cfg does not replace the name saved on the key', is_array($still) && (string)($still['names']['1'] ?? '') === 'Front' && $cfg->query('SELECT name FROM evses WHERE id = 1')->fetchColumn() === 'Fixture: Bay 1');
+$long = 'N Penn: 2F (NACS)'; // 17 chars, longer than the new 16-char display limit
+$sel2 = explode('.', $key2)[0];
+$stored = json_decode((string)$cfg->query('SELECT card_opts FROM widget_keys WHERE selector = ' . $cfg->quote($sel2))->fetchColumn(), true);
+$stored['names']['1'] = $long;
+$cfg->prepare('UPDATE widget_keys SET card_opts = ? WHERE selector = ?')->execute(array(json_encode($stored), $sel2));
+list($c, , $shown) = $get('/widget/card.php?k=' . $key2 . '&opts=0');
+$after = json_decode((string)$cfg->query('SELECT card_opts FROM widget_keys WHERE selector = ' . $cfg->quote($sel2))->fetchColumn(), true);
+ck('a stored custom name longer than the limit is left in the key and only cut on the card', $c === 200 && strlen($long) > OEV_WIDGET_NAME_MAX && strpos($shown, 'class="name">' . oev_widget_cut($long, OEV_WIDGET_NAME_MAX) . '<') !== false && strpos($shown, 'class="name">' . $long . '<') === false && (string)($after['names']['1'] ?? '') === $long);
 
 
 // W3C Nu HTML and CSS validators: zero messages (errors, warnings or info)

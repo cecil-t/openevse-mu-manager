@@ -23,7 +23,7 @@ require_once __DIR__ . '/volts_lib.php';     // evse_volts(): the one voltage ru
 require_once __DIR__ . '/util_lib.php';      // oev_sess_ro()
 
 define('OEV_WIDGET_STALE', 90);              // seconds: a unit (or the heartbeat) older than this shows as unknown
-define('OEV_WIDGET_NAME_MAX', 18);           // custom card names: 2 lines at the narrowest 6-column card on a 412px-wide phone
+define('OEV_WIDGET_NAME_MAX', 16);           // custom card names: 2 lines at the narrowest 6-column card on a 412px-wide phone
 
 function oev_widget_table($db){
 	$db->exec('CREATE TABLE IF NOT EXISTS widget_keys (id INTEGER PRIMARY KEY, selector TEXT NOT NULL UNIQUE, token_hash TEXT NOT NULL, token_enc TEXT, label TEXT, created_at INTEGER, created_by INTEGER, revoked_at INTEGER, last_used_at INTEGER)');
@@ -61,7 +61,7 @@ function oev_widget_opts_load($row){
 	}
 	$names = array();
 	if (isset($j['names']) && is_array($j['names'])) {
-		foreach ($j['names'] as $id => $n) $names[(int)$id] = oev_widget_custom_name($n);
+		foreach ($j['names'] as $id => $n) $names[(int)$id] = oev_widget_custom_name_clean($n);
 	}
 	return array(
 		'title' => !empty($j['title']),
@@ -146,10 +146,13 @@ function oev_widget_units(){
 function oev_widget_label($name){
 	return (string)$name;
 }
-function oev_widget_custom_name($v){
+function oev_widget_custom_name_clean($v){
 	$v = str_replace(array("\r", "\n", "\0"), '', is_string($v) ? $v : '');
-	$v = trim($v);
-	return oev_widget_cut($v, OEV_WIDGET_NAME_MAX);
+	return trim($v);
+}
+// new or edited custom names are cut to the limit; already-stored names are left as-is and only cut on display
+function oev_widget_custom_name($v){
+	return oev_widget_cut(oev_widget_custom_name_clean($v), OEV_WIDGET_NAME_MAX);
 }
 // unit_state (level, volts) from the session logger, read-only; empty if unavailable
 function oev_widget_ustate(){
@@ -305,7 +308,7 @@ function oev_widget_card_opts($units, $saved = null){
 
 function oev_widget_card_display_name($u, $opts){
 	$id = (int)$u['id'];
-	$custom = (string)($opts['names'][$id] ?? '');
+	$custom = oev_widget_custom_name($opts['names'][$id] ?? '');
 	if ($custom !== '') return $custom;
 	if (isset($u['name']) && (string)$u['name'] !== '') return (string)$u['name'];
 	return (string)($u['label'] ?? '');
@@ -498,7 +501,7 @@ body {
 	overflow: hidden;
 	overflow-wrap: break-word;
 	line-height: 1.15;
-	max-height: 2.3em;
+	max-height: 2.86em;
 	white-space: normal;
 	flex: 0 0 auto;
 }
@@ -560,7 +563,7 @@ body {
 	white-space: nowrap;
 	width: 100%;
 }
-body.compact .name { padding: 0.2em 0.25em; }
+body.compact .name { padding: 0.2em 0.25em; max-height: 2.7em; }
 body.compact .top { padding-bottom: 0; }
 body.compact .slot { padding: 0.2em; }
 body.compact .foot { padding: 0 0.4em; }
@@ -656,14 +659,14 @@ CSS;
 				. $sel . ' .when { font-size: ' . oev_widget_vu($w, $h, 4) . '; }' . "\n"
 				. $sel . ' .header h1 { font-size: ' . oev_widget_vu($w, $h, 4.5) . '; }' . "\n"
 				. $sel . ' .header .sub { font-size: ' . oev_widget_vu($w, $h, 1.6) . '; }' . "\n"
-				. $sel . ' .name { font-size: ' . oev_widget_vu($w, $h, 2.4) . '; }' . "\n"
+				. $sel . ' .name { font-size: ' . oev_widget_vu($w, $h, 2.7) . '; }' . "\n"
 				. $sel . ' .val { font-size: ' . oev_widget_vu($w, $h, 5) . '; }' . "\n"
 				. $sel . ' .oev-foot, ' . $sel . ' .foot { font-size: ' . oev_widget_vu($w, $h, 4.4) . '; }' . "\n"
 				. 'body.compact ' . $sel . ' .header h1 { font-size: ' . oev_widget_vu($w, $h, 3.8) . '; }' . "\n"
 				. 'body.compact ' . $sel . ' .header .sub { font-size: ' . oev_widget_vu($w, $h, 1.4) . '; }' . "\n"
 				. 'body.compact ' . $sel . ' .when { font-size: ' . oev_widget_vu($w, $h, 3.4) . '; }' . "\n"
 				. 'body.compact ' . $sel . ' .val { font-size: ' . oev_widget_vu($w, $h, 4.2) . '; }' . "\n"
-				. 'body.compact ' . $sel . ' .name { font-size: ' . oev_widget_vu($w, $h, 2.1) . '; }' . "\n"
+				. 'body.compact ' . $sel . ' .name { font-size: ' . oev_widget_vu($w, $h, 2.35) . '; }' . "\n"
 				. 'body.compact ' . $sel . ' .oev-foot, body.compact ' . $sel . ' .foot { font-size: ' . oev_widget_vu($w, $h, 3.8) . '; }' . "\n";
 		}
 	}
@@ -815,7 +818,7 @@ function oev_widget_card_html($data, $opts, $k = ''){
 				$custom = (string)($opts['names'][$id] ?? '');
 				$out .= '<p class="crow">' . "\n";
 				$out .= '<label><input type="checkbox" name="u' . $id . '" id="u' . $id . '" value="1"' . ($on ? ' checked' : '') . ' data-unit="' . $id . '"> ' . h($real) . '</label>' . "\n";
-				$out .= '<input type="text" name="n' . $id . '" id="n' . $id . '" value="' . h($custom) . '" maxlength="' . (int)OEV_WIDGET_NAME_MAX . '" size="18" aria-label="Custom name for ' . h($real) . '">' . "\n";
+				$out .= '<input type="text" name="n' . $id . '" id="n' . $id . '" value="' . h($custom) . '" maxlength="' . (int)OEV_WIDGET_NAME_MAX . '" size="' . (int)OEV_WIDGET_NAME_MAX . '" aria-label="Custom name for ' . h($real) . '">' . "\n";
 				$out .= '</p>' . "\n";
 			}
 		}
