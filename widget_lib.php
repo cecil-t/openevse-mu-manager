@@ -689,7 +689,7 @@ function oev_widget_card_html($data, $opts, $k = ''){
 		$out .= '<input type="hidden" name="k" value="' . h($k) . '">' . "\n";
 		$out .= '<input type="hidden" name="cfg" value="1">' . "\n";
 		$out .= '<h2>Widget options</h2>' . "\n";
-		$out .= '<p class="note">The address in your browser is what you paste into a home-screen widget app. Hide this panel first so the widget shows only the cards. Add opts=1 to the address if you need this panel back.</p>' . "\n";
+		$out .= '<p class="note">The address in your browser is what you paste into a home-screen widget app. Hide this panel first so the widget shows only the cards. Add &amp;opts=1 to the end of the widget link\'s querystring if you need this panel back.</p>' . "\n";
 		$out .= '<fieldset>' . "\n" . '<legend>Display</legend>' . "\n" . '<p>' . "\n";
 		$out .= '<label>' . $chk('title', $opts['title']) . ' Show title</label>' . "\n";
 		$out .= '<label>' . $chk('sum', $opts['sum']) . ' Show summary</label>' . "\n";
