@@ -218,7 +218,7 @@ function oev_widget_card_tally($shown, $stale){
 }
 
 function oev_widget_card_css(){
-	return <<<'CSS'
+	$css = <<<'CSS'
 html, body {
 	height: 100%;
 }
@@ -231,18 +231,37 @@ body {
 	background: #e8e8e8;
 	color: #666;
 }
-body.widget {
+.frame {
+	position: relative;
+	display: block;
+	box-sizing: border-box;
+	margin: 0 auto;
+	max-height: calc(100vh - 3vw);
+	background: #e8e8e8;
+	border: 1px solid #ccc;
+	border-radius: 16px;
+	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+	overflow: hidden;
+}
+.stage {
+	position: absolute;
+	inset: 0;
 	display: flex;
 	flex-direction: column;
-	height: 100%;
+	justify-content: center;
+	box-sizing: border-box;
+	padding: 0.5% 1.2% 2.6% 1.2%;
+	min-height: 0;
 }
 .top {
 	display: flex;
 	align-items: flex-end;
-	justify-content: space-between;
+	justify-content: flex-start;
 	flex: 0 0 auto;
-	margin: 0 0 1vw 0;
-	padding: 0 0.4vw 0.4vw 0.4vw;
+	box-sizing: border-box;
+	height: 13%;
+	margin: 0;
+	padding: 0 48px 0.1em 0.2em;
 }
 .header {
 	padding: 0;
@@ -251,9 +270,9 @@ body.widget {
 	min-width: 0;
 }
 .header h1 {
-	padding-bottom: 0.15em;
+	padding-bottom: 0.05em;
 	color: teal;
-	font-size: 5.4vw;
+	font-size: 3.8em;
 	font-weight: normal;
 	text-align: left;
 	margin: 0;
@@ -262,28 +281,28 @@ body.widget {
 .header h1 span {
 	font-weight: bold;
 	color: #000;
-	text-shadow: 0.12em 0.12em #888;
+	text-shadow: 1px 1px #c4c4c4;
 }
 .header .sub {
 	padding-left: 1.15em;
 	font-weight: bold;
-	font-size: 2.2vw;
+	font-size: 1.6em;
 	color: #666;
-	margin: -0.65em 0 0 0;
-}
-.when {
-	margin: 0 0 0.2em 0.8vw;
-	color: #666;
-	font-size: 2.4vw;
-	white-space: nowrap;
+	margin: -0.4em 0 0 0;
 }
 .board {
-	flex: 1 1 auto;
+	flex: 0 0 auto;
 	min-height: 0;
 }
+.rows-1 .board { height: 48%; }
+.rows-2 .board { height: 62%; }
+.rows-3 .board { height: 68%; }
+.rows-4 .board { height: 72%; }
 .cards {
 	display: flex;
 	flex-wrap: wrap;
+	align-content: center;
+	justify-content: flex-start;
 	list-style-type: none;
 	margin: 0;
 	padding: 0;
@@ -293,7 +312,7 @@ body.widget {
 .slot {
 	display: flex;
 	box-sizing: border-box;
-	padding: 0.6vw;
+	padding: 0.3em;
 }
 .cols-1 .slot { width: 100%; }
 .cols-2 .slot { width: 50%; }
@@ -329,10 +348,10 @@ body.widget {
 	box-sizing: border-box;
 	width: 100%;
 	margin: 0;
-	padding: 0.55vw 0.4vw;
+	padding: 0.28em 0.3em;
 	background: #00706f;
 	color: #fff;
-	font-size: 3vw;
+	font-size: 2.4em;
 	font-weight: bold;
 	line-height: 1.2;
 	overflow: hidden;
@@ -345,11 +364,11 @@ body.widget {
 	align-items: center;
 	justify-content: center;
 	flex: 1 1 auto;
-	font-size: 6.4vw;
+	font-size: 5em;
 	font-weight: bold;
 	line-height: 1;
 	color: #333;
-	padding: 0.4vw 0.3vw;
+	padding: 0.15em 0.2em;
 	min-height: 0;
 }
 .num {
@@ -378,30 +397,41 @@ body.widget {
 .oev-foot, .foot {
 	box-sizing: border-box;
 	flex: 0 0 auto;
+	height: 12%;
 	background: #f6f6f6;
 	border: 1px solid #ccc;
 	border-radius: 8px;
 	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
-	margin: 1vw 0 0 0;
-	padding: 0.8vw 1.5vw;
+	margin: 0;
+	padding: 0.25em 0.8em;
 	color: #444;
-	font-size: 2.5vw;
+	font-size: 2em;
 	line-height: 1.25;
 	font-family: Arial, Helvetica, sans-serif;
+	display: flex;
+	align-items: center;
 }
 .foot p {
 	margin: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+	width: 100%;
 }
-body.compact .header h1 { font-size: 4.4vw; }
-body.compact .header .sub { font-size: 1.8vw; }
-body.compact .val { font-size: 5.2vw; }
-body.compact .name { font-size: 2.6vw; padding: 0.35vw 0.3vw; }
-body.compact .top { margin-bottom: 0.5vw; padding-bottom: 0.2vw; }
-body.compact .slot { padding: 0.35vw; }
-body.compact .foot { font-size: 2.2vw; padding: 0.5vw 1.2vw; }
+.foot .when {
+	color: #666;
+	white-space: nowrap;
+}
+.foot .dot {
+	color: #888;
+}
+body.compact .header h1 { font-size: 3.2em; }
+body.compact .header .sub { font-size: 1.4em; }
+body.compact .val { font-size: 4.2em; }
+body.compact .name { font-size: 2.1em; padding: 0.2em 0.25em; }
+body.compact .top { padding-bottom: 0; }
+body.compact .slot { padding: 0.2em; }
+body.compact .foot { font-size: 1.7em; padding: 0.15em 0.6em; }
 .options {
 	background: #fff;
 	border: 1px solid #ccc;
@@ -413,6 +443,10 @@ body.compact .foot { font-size: 2.2vw; padding: 0.5vw 1.2vw; }
 	font-family: Arial, Helvetica, sans-serif;
 	font-size: 16px;
 	line-height: 1.4;
+	text-align: left;
+	max-width: 52em;
+	margin-left: auto;
+	margin-right: auto;
 }
 .options h2 {
 	font-size: 18px;
@@ -450,9 +484,22 @@ body.compact .foot { font-size: 2.2vw; padding: 0.5vw 1.2vw; }
 	background: #00706f;
 	color: #fff;
 }
-
 CSS;
-
+	// One UI 4x6 cells are about 5:6 (slightly taller than square). A cols x rows widget is (5*cols):(6*rows); 4x2 is 5:3.
+	for ($c = 1; $c <= 6; $c++) {
+		for ($r = 1; $r <= 4; $r++) {
+			$w = 5 * $c;
+			$h = 6 * $r;
+			$css .= '.size-' . $c . 'x' . $r . ' {' . "\n"
+				. "\t" . 'aspect-ratio: ' . $w . ' / ' . $h . ';' . "\n"
+				. "\t" . 'width: min(100%, calc((100vh - 3vw) * ' . $w . ' / ' . $h . '));' . "\n"
+				. '}' . "\n"
+				. '.size-' . $c . 'x' . $r . ' .stage {' . "\n"
+				. "\t" . 'font-size: min(1vw, calc((100vh - 3vw) * ' . $w . ' / ' . $h . ' * 0.01));' . "\n"
+				. '}' . "\n";
+		}
+	}
+	return $css;
 }
 
 function oev_widget_card_doc($body, $class = ''){
@@ -498,13 +545,12 @@ function oev_widget_card_html($data, $opts, $k = ''){
 	$class = ($opts['panel'] ? 'configure' : 'widget') . (!empty($opts['compact']) ? ' compact' : '');
 
 	$out = '';
-	if ($opts['title'] || $when !== '') {
+	$out .= '<div class="frame size-' . $cols . 'x' . $rows . ' cols-' . $cols . ' rows-' . $rows . '">' . "\n";
+	$out .= '<div class="stage">' . "\n";
+	if ($opts['title']) {
 		$out .= '<div class="top">' . "\n";
-		if ($opts['title']) {
-			$out .= '<div class="header">' . "\n" . '<h1>Open<span>EVSE</span></h1>' . "\n"
-				. '<p class="sub">' . h($sub) . '</p>' . "\n" . '</div>' . "\n";
-		}
-		if ($when !== '') $out .= '<p class="when">' . h($when) . '</p>' . "\n";
+		$out .= '<div class="header">' . "\n" . '<h1>Open<span>EVSE</span></h1>' . "\n"
+			. '<p class="sub">' . h($sub) . '</p>' . "\n" . '</div>' . "\n";
 		$out .= '</div>' . "\n";
 	}
 	$out .= '<div class="board">' . "\n";
@@ -543,9 +589,16 @@ function oev_widget_card_html($data, $opts, $k = ''){
 		$out .= '<li class="slot" aria-label="' . h($aria) . '"><div class="slidebox card ' . h($st) . '"><span class="name">' . h($lab) . '</span><span class="val">' . $val . '</span></div></li>' . "\n";
 	}
 	$out .= '</ul>' . "\n" . '</div>' . "\n";
+	$foot = '';
+	if ($when !== '') $foot .= '<span class="when">' . h($when) . '</span>';
 	if ($opts['sum'] || (!$shown && !$opts['title'] && $when === '')) {
-		$out .= '<footer class="oev-foot foot">' . "\n" . '<p>' . h($sum) . '</p>' . "\n" . '</footer>' . "\n";
+		if ($foot !== '') $foot .= '<span class="dot"> · </span>';
+		$foot .= '<span class="sum">' . h($sum) . '</span>';
 	}
+	if ($foot !== '') {
+		$out .= '<footer class="oev-foot foot">' . "\n" . '<p>' . $foot . '</p>' . "\n" . '</footer>' . "\n";
+	}
+	$out .= '</div>' . "\n" . '</div>' . "\n";
 
 	if ($opts['panel']) {
 		$chk = function($name, $on){ return '<input type="checkbox" name="' . h($name) . '" id="opt-' . h($name) . '" value="1"' . ($on ? ' checked' : '') . '>'; };
@@ -572,7 +625,7 @@ function oev_widget_card_html($data, $opts, $k = ''){
 		$out .= '<label for="rows">Rows</label>' . "\n" . $sel('rows', 4, $rows) . "\n";
 		$out .= '</p>' . "\n";
 		$times = $cols . '×' . $rows;
-		$out .= '<p class="note">This ' . h($times) . ' size keeps a fixed ' . h($times) . ' grid of up to ' . $cap . ' charger' . ($cap === 1 ? '' : 's') . '. Turning a charger off leaves an empty slot so the others stay the same size.</p>' . "\n";
+		$out .= '<p class="note">This ' . h($times) . ' size is a fixed widget container: ' . (int)$cols . ' launcher cells wide by ' . (int)$rows . ' tall. That container never changes when you hide the title or summary or turn a charger off. Cards keep their size and sit in a row inside it, up to ' . $cap . ' charger' . ($cap === 1 ? '' : 's') . '.</p>' . "\n";
 		if ($omitted > 0) {
 			$out .= '<p class="warn">Only the first ' . count($shown) . ' selected charger' . (count($shown) === 1 ? ' is' : 's are') . ' shown. '
 				. $omitted . ' selected charger' . ($omitted === 1 ? ' is' : 's are') . ' left off so the cards stay readable. The summary counts only the chargers on the widget.</p>' . "\n";

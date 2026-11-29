@@ -102,6 +102,14 @@ ck('turning chargers off keeps the 4x2 grid; remaining cards do not resize', sub
 ck('the widget has a calm background, not the circuit-board image', strpos(oev_widget_card_css(), 'circuit') === false && strpos(oev_widget_card_css(), '#e8e8e8') !== false);
 ck('unit names sit on the MU Manager green header band', strpos(oev_widget_card_css(), 'background: #00706f') !== false && strpos($html0, 'class="name">3R<') !== false);
 
+ck('the 4x2 page has a fixed-aspect widget container around the title, cards and summary', strpos($html0, 'class="frame size-4x2 cols-4 rows-2"') !== false && strpos($html0, 'class="stage"') !== false && strpos(oev_widget_card_css(), 'aspect-ratio: 20 / 12') !== false);
+ck('the options panel sits outside the widget container', strpos($htmlC, 'class="frame size-2x1') !== false && strpos($htmlC, '</div></div>') === false && preg_match('/class="frame size-2x1[^"]*">.*<\/div>\s*<form id="opts"/s', $htmlC) && strpos($htmlC, '<form id="opts"') > strpos($htmlC, 'class="frame size-2x1'));
+$optsHide = $opts0; $optsHide['title'] = false; $optsHide['sum'] = false; $optsHide['time'] = false;
+$htmlHide = oev_widget_card_html($cdata, $optsHide, '');
+ck('hiding title, summary and time does not change the 4x2 container class', strpos($htmlHide, 'class="frame size-4x2 cols-4 rows-2"') !== false && strpos($htmlHide, '<h1>') === false && strpos($htmlHide, 'class="when"') === false);
+ck('the updated time is still the heartbeat clock time when that option is on', strpos($html0, 'class="when">4:15 PM</span>') !== false && strpos($html0, 'data-age') === false);
+ck('updated time sits in the summary line, and the top-right corner stays clear', preg_match('/<footer class="oev-foot foot">\s*<p>\s*<span class="when">4:15 PM<\/span>/', $html0) && strpos($html0, '<div class="top">') !== false && strpos($html0, '<div class="top">') < strpos($html0, 'class="when">4:15 PM') && strpos(oev_widget_card_css(), 'padding: 0 48px') !== false);
+
 
 /* ---------- 2) the real feed over HTTP ---------- */
 $base = sys_get_temp_dir() . '/oev_widget_' . getmypid(); $site = "$base/site";
@@ -217,7 +225,7 @@ ck('live 4x2 with three fixture units still lays out eight slots', $c === 200 &&
 list($c, , $b2) = $get('/widget/card.php?k=' . $key . '&opts=0&cols=4&rows=2&u1=1&u3=1');
 ck('live 4x2 with two chargers selected keeps eight slots and the same grid class', $c === 200 && strpos($b2, 'cols-4 rows-2') !== false && substr_count($b2, 'class="slot') === 8 && substr_count($b2, 'class="slidebox card ') === 2 && substr_count($b2, 'class="slot empty"') === 6);
 list($c, , $panel) = $get('/widget/card.php?k=' . $key . '&u1=1&u2=1&u3=1&cols=1&rows=1');
-ck('options panel explains the size cap', $c === 200 && strpos($panel, 'left off so the cards stay readable') !== false && strpos($panel, 'This 1×1 size keeps a fixed 1×1 grid') !== false);
+ck('options panel explains the size cap', $c === 200 && strpos($panel, 'left off so the cards stay readable') !== false && strpos($panel, 'This 1×1 size is a fixed widget container') !== false);
 
 // W3C Nu HTML and CSS validators: zero messages (errors, warnings or info)
 $java = '/workspace/tools/jre/bin/java'; $vnu = '/workspace/tools/vnu.jar'; $cssjar = '/workspace/tools/css-validator.jar';
