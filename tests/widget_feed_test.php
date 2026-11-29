@@ -215,7 +215,7 @@ list($c, , $bhttp) = $get('/widget/card.php?k=' . $key . '&opts=0', array()); ck
 list($c, $h) = $get('/widget/card.php?k=' . $key, array('X-Forwarded-Proto: https'), 'POST'); ck('card POST: 405', $c === 405 && stripos($h, 'allow: GET, HEAD') !== false);
 list($c, $h, $b) = $get('/widget/card.php?k=' . $key, array('X-Forwarded-Proto: https'), 'HEAD'); ck('card HEAD: 200', $c === 200 && stripos($h, 'text/html') !== false);
 list($c, , $b) = $get('/widget/card.php?k=' . $key); // default: options panel on
-ck('card, default: options form keeps k and lists chargers', $c === 200 && strpos($b, 'id="opts"') !== false && strpos($b, 'method="get"') !== false && strpos($b, 'name="k"') !== false && strpos($b, 'Chargers to include') !== false && strpos($b, 'name="u1"') !== false);
+ck('card, default: options form keeps k and lists chargers', $c === 200 && strpos($b, 'id="opts"') !== false && strpos($b, 'method="get"') !== false && strpos($b, 'name="k"') !== false && strpos($b, 'Chargers to include') !== false && strpos($b, 'name="u1"') !== false && strpos($b, 'Add &amp;opts=1 to the end of the widget link\'s querystring if you need this panel back.') !== false);
 list($c, , $b) = $get('/widget/card.php?k=' . $key . '&opts=0&title=0&sum=0&time=0');
 ck('card can hide title, summary and time', $c === 200 && strpos($b, '<h1>') === false && strpos($b, 'class="foot"') === false && strpos($b, 'class="when"') === false && strpos($b, 'Bay 1') !== false);
 list($c, , $b) = $get('/widget/card.php?k=' . $key . '&opts=0&metric=amps');
