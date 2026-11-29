@@ -136,6 +136,7 @@ ck('widget type is sized in container-tied vw units, not em a webview can inflat
 ck('the name band can wrap two full lines and does not shrink under the value', preg_match('/\.name \{[^}]*max-height: 2\.86em;[^}]*flex: 0 0 auto;/s', $css0) === 1);
 ck('card column widths are scoped to the card grid, not the container size class', strpos($css0, '.cards.cols-3 .slot { width: 33.33%; }') !== false && strpos($css0, '.cards.cols-4 .slot { width: 25%; }') !== false);
 ck('the OpenEVSE title link keeps the existing colors and has no underline', preg_match('/\.header h1 a \{[^}]*color: inherit;[^}]*text-decoration: none;/s', $css0) === 1);
+ck('the plug stays the same black on a charging card', strpos($css0, '.charging .val .plug { color: #333; }') !== false && strpos($css0, '.charging .val { color: teal; }') !== false);
 
 
 /* ---------- 2) the real feed over HTTP ---------- */
