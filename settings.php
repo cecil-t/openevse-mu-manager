@@ -568,7 +568,7 @@ if ($sec === 'users') {
 	/* ---- home-screen widget (widget_lib.php) ---- */
 	require_once __DIR__ . '/widget_lib.php';
 	echo '<h2 id="widget" style="margin:16px 0 6px">Home-screen widget</h2>';
-	echo '<div class="note">A small read-only page for a phone home-screen widget. Its address holds a widget key, so the widget needs no login and works from anywhere. Point the widget at the card page; the same key also opens a JSON feed. The card page has options (which chargers to include, kW or amps, and the size) that are kept in the address. It shows only each unit\'s name, whether it is charging, plugged in or idle, and the kW or amps. No addresses, settings, history or controls, and nobody can press buttons with it. The key is separate from the view-only link. You can copy the address again later, and you can turn a key off at any time.</div>';
+	echo '<div class="note">A small read-only page for a phone home-screen widget. Its address holds a widget key, so the widget needs no login and works from anywhere. Point the widget at the card page; the same key also opens a JSON feed. The card page has options (which chargers to include, custom names, kW or amps, and the size) that are saved with that widget key, not with the charger. It shows only each unit\'s name, whether it is charging, plugged in or idle, and the kW or amps. No addresses, settings, history or controls, and nobody can press buttons with it. The key is separate from the view-only link. You can copy the address again later, and you can turn a key off at any time.</div>';
 	$wkeys = oev_widget_keys($db);
 	if (!$wkeys) echo '<div class="card">No widget keys yet.</div>';
 	foreach ($wkeys as $w) {

@@ -9,7 +9,9 @@
  *    Settings and both pages stop at once. Keys made before the encrypted copy
  *    still work; Settings just cannot show their address.
  *  - It is separate from the view-only link: a widget key opens only these pages.
- *  - Read only: it never calls a unit and never writes a setting. Numbers come
+ *  - It never calls a unit and never changes MU Manager unit names or charger
+ *    settings. Custom card names and the other card options are stored on the
+ *    widget key (each key has its own), not on the charger. Numbers come
  *    from the load balancer's heartbeat (include_lb.php, rewritten every 5 s).
  *    If the heartbeat is old, every unit shows as unknown instead of old numbers.
  *  - It sends the widget numbers and unit names only: no addresses, logins,
@@ -27,6 +29,7 @@ function oev_widget_table($db){
 	$db->exec('CREATE TABLE IF NOT EXISTS widget_keys (id INTEGER PRIMARY KEY, selector TEXT NOT NULL UNIQUE, token_hash TEXT NOT NULL, token_enc TEXT, label TEXT, created_at INTEGER, created_by INTEGER, revoked_at INTEGER, last_used_at INTEGER)');
 	$cols = array_column($db->query('PRAGMA table_info(widget_keys)')->fetchAll(), 'name');
 	if (!in_array('token_enc', $cols, true)) $db->exec('ALTER TABLE widget_keys ADD COLUMN token_enc TEXT');   // older tables: hash only; those keys still work, the address just cannot be shown again
+	if (!in_array('card_opts', $cols, true)) $db->exec('ALTER TABLE widget_keys ADD COLUMN card_opts TEXT');   // per-key card options and custom names; never written to evses
 }
 // makes a key and stores its hash and an encrypted copy (same pattern as public_links), so Settings can show the address again
 function oev_widget_mint($db, $label, $uid){
@@ -45,6 +48,67 @@ function oev_widget_token($row){
 	$t = oev_dec($row['token_enc']);
 	return oev_split_token($t) ? $t : '';
 }
+// saved card options and custom names for this widget key (the link), or null if none are stored
+function oev_widget_opts_load($row){
+	if (!is_array($row) || !isset($row['card_opts']) || !is_string($row['card_opts']) || $row['card_opts'] === '') return null;
+	$j = json_decode($row['card_opts'], true);
+	if (!is_array($j)) return null;
+	$cols = (int)($j['cols'] ?? 4); if ($cols < 1) $cols = 1; if ($cols > 6) $cols = 6;
+	$rows = (int)($j['rows'] ?? 2); if ($rows < 1) $rows = 1; if ($rows > 4) $rows = 4;
+	$selected = array();
+	if (isset($j['selected']) && is_array($j['selected'])) {
+		foreach ($j['selected'] as $id) $selected[(int)$id] = true;
+	}
+	$names = array();
+	if (isset($j['names']) && is_array($j['names'])) {
+		foreach ($j['names'] as $id => $n) $names[(int)$id] = oev_widget_custom_name($n);
+	}
+	return array(
+		'title' => !empty($j['title']),
+		'sum' => !empty($j['sum']),
+		'time' => !empty($j['time']),
+		'compact' => !empty($j['compact']),
+		'metric' => (($j['metric'] ?? '') === 'amps') ? 'amps' : 'kw',
+		'cols' => $cols,
+		'rows' => $rows,
+		'panel' => !empty($j['panel']),
+		'selected' => $selected,
+		'names' => $names,
+	);
+}
+// store this key's card options and custom names; does not change evses unit names
+function oev_widget_opts_save($id, $opts){
+	$id = (int)$id;
+	if ($id < 1 || !is_array($opts)) return false;
+	$selected = array();
+	foreach ((array)($opts['selected'] ?? array()) as $uid => $on) {
+		if ($on) $selected[] = (int)$uid;
+	}
+	$names = array();
+	foreach ((array)($opts['names'] ?? array()) as $uid => $n) {
+		$n = oev_widget_custom_name($n);
+		if ($n !== '') $names[(string)((int)$uid)] = $n;
+	}
+	$payload = json_encode(array(
+		'title' => !empty($opts['title']),
+		'sum' => !empty($opts['sum']),
+		'time' => !empty($opts['time']),
+		'compact' => !empty($opts['compact']),
+		'metric' => (($opts['metric'] ?? '') === 'amps') ? 'amps' : 'kw',
+		'cols' => (int)$opts['cols'],
+		'rows' => (int)$opts['rows'],
+		'panel' => !empty($opts['panel']),
+		'selected' => $selected,
+		'names' => $names,
+	));
+	if ($payload === false) return false;
+	try {
+		oev_widget_table(oev_db());
+		oev_db()->prepare('UPDATE widget_keys SET card_opts = ? WHERE id = ?')->execute(array($payload, $id));
+		return true;
+	} catch (Throwable $e) { return false; }
+}
+
 // the key row if the key is good and not turned off, else null. Reads on a read-only connection; the
 // "last used" time is refreshed at most once an hour and never blocks the feed.
 function oev_widget_check($k){
@@ -184,37 +248,52 @@ function oev_widget_card_sort($units){
 	return $out;
 }
 
-// options from the query string. A GET form (cfg=1) omits unchecked boxes, so those are off.
-// without cfg, defaults are used (all chargers, title, summary and time on) unless a flag is set explicitly.
-function oev_widget_card_opts($units){
+// options from the query string, falling back to this widget key's saved options.
+// A GET form (cfg=1) omits unchecked boxes, so those are off, and is saved on the key.
+// without cfg, saved values (or the built-in defaults) are used unless a flag is set explicitly.
+function oev_widget_card_opts($units, $saved = null){
 	$q = function($name){ $v = $_GET[$name] ?? null; return is_string($v) ? $v : null; };
 	$cfg = ($q('cfg') === '1');
-	$flag = function($name, $default_on) use ($cfg, $q){
+	$has = is_array($saved);
+	$flag = function($name, $default_on) use ($cfg, $q, $has, $saved){
 		$v = $q($name);
 		if ($cfg) return $v === '1';
 		if ($v === '0') return false;
 		if ($v === '1') return true;
+		if ($has) return !empty($saved[$name]);
 		return $default_on;
 	};
-	$cols = (int)($q('cols') ?? 4); if ($cols < 1) $cols = 1; if ($cols > 6) $cols = 6;
-	$rows = (int)($q('rows') ?? 2); if ($rows < 1) $rows = 1; if ($rows > 4) $rows = 4;
+	$col_src = $q('cols'); if ($col_src === null && $has) $col_src = (string)(int)$saved['cols'];
+	$row_src = $q('rows'); if ($row_src === null && $has) $row_src = (string)(int)$saved['rows'];
+	$cols = (int)($col_src ?? 4); if ($cols < 1) $cols = 1; if ($cols > 6) $cols = 6;
+	$rows = (int)($row_src ?? 2); if ($rows < 1) $rows = 1; if ($rows > 4) $rows = 4;
 	$selected = array(); $any = false;
 	foreach ($units as $u) { if ($q('u' . (int)$u['id']) !== null) $any = true; }
 	$names = array();
+	$saved_sel = ($has && isset($saved['selected']) && is_array($saved['selected'])) ? $saved['selected'] : null;
 	foreach ($units as $u) {
 		$id = (int)$u['id'];
 		if ($cfg || $any) $selected[$id] = ($q('u' . $id) === '1');
+		elseif ($saved_sel !== null) $selected[$id] = !empty($saved_sel[$id]);
 		else $selected[$id] = true;
-		$names[$id] = oev_widget_custom_name($q('n' . $id));
+		if ($q('n' . $id) !== null) $names[$id] = oev_widget_custom_name($q('n' . $id));
+		elseif ($has) $names[$id] = oev_widget_custom_name($saved['names'][$id] ?? '');
+		else $names[$id] = '';
 	}
-	$panel = $cfg ? ($q('opts') === '1') : ($q('opts') !== '0');
+	if ($cfg) $panel = ($q('opts') === '1');
+	elseif ($q('opts') === '0') $panel = false;
+	elseif ($q('opts') === '1') $panel = true;
+	elseif ($has) $panel = !empty($saved['panel']);
+	else $panel = true;
+	$metric = $q('metric');
+	if ($metric !== 'amps' && $metric !== 'kw') $metric = ($has && ($saved['metric'] ?? '') === 'amps') ? 'amps' : 'kw';
 	return array(
 		'cfg' => $cfg,
 		'title' => $flag('title', true),
 		'sum' => $flag('sum', true),
 		'time' => $flag('time', true),
 		'compact' => $flag('compact', false),
-		'metric' => ($q('metric') === 'amps') ? 'amps' : 'kw',
+		'metric' => ($metric === 'amps') ? 'amps' : 'kw',
 		'cols' => $cols,
 		'rows' => $rows,
 		'cap' => $cols * $rows,
@@ -258,10 +337,18 @@ function oev_widget_card_tally($shown, $stale){
 	return $sum;
 }
 
+// a length tied to the widget container: $n percent of its width (also when height limits the size)
+function oev_widget_vu($w, $h, $n){
+	$vw = rtrim(rtrim(sprintf('%.4F', $n), '0'), '.');
+	$k = rtrim(rtrim(sprintf('%.6F', $n / 100), '0'), '.');
+	return 'min(' . $vw . 'vw, calc((100vh - 3vw) * ' . (int)$w . ' / ' . (int)$h . ' * ' . $k . '))';
+}
+
 function oev_widget_card_css(){
 	$css = <<<'CSS'
 html, body {
 	height: 100%;
+	text-size-adjust: 100%;
 }
 body {
 	margin: 0;
@@ -310,7 +397,6 @@ body {
 	margin: 0;
 	padding: 0;
 	color: #666;
-	font-size: 4em;
 	line-height: 1.2;
 	white-space: nowrap;
 }
@@ -332,7 +418,6 @@ body {
 .header h1 {
 	padding-bottom: 0.05em;
 	color: teal;
-	font-size: 3.8em;
 	font-weight: normal;
 	text-align: center;
 	margin: 0;
@@ -346,7 +431,6 @@ body {
 .header .sub {
 	padding-left: 0;
 	font-weight: bold;
-	font-size: 1.6em;
 	color: #666;
 	margin: -0.4em 0 0 0;
 	text-align: center;
@@ -412,14 +496,13 @@ body {
 	padding: 0.28em 0.3em;
 	background: #00706f;
 	color: #fff;
-	font-size: 2.4em;
 	font-weight: bold;
-	line-height: 1.2;
 	overflow: hidden;
 	overflow-wrap: break-word;
 	line-height: 1.15;
 	max-height: 2.3em;
 	white-space: normal;
+	flex: 0 0 auto;
 }
 .val {
 	display: flex;
@@ -427,7 +510,6 @@ body {
 	align-items: center;
 	justify-content: center;
 	flex: 1 1 auto;
-	font-size: 5em;
 	font-weight: bold;
 	line-height: 1;
 	color: #333;
@@ -468,7 +550,6 @@ body {
 	margin: 0;
 	padding: 0 0.5em;
 	color: #444;
-	font-size: 4.4em;
 	line-height: 1.1;
 	font-family: Arial, Helvetica, sans-serif;
 	display: flex;
@@ -481,14 +562,10 @@ body {
 	white-space: nowrap;
 	width: 100%;
 }
-body.compact .header h1 { font-size: 3.2em; }
-body.compact .header .sub { font-size: 1.4em; }
-body.compact .when { font-size: 3.4em; }
-body.compact .val { font-size: 4.2em; }
-body.compact .name { font-size: 2.1em; padding: 0.2em 0.25em; }
+body.compact .name { padding: 0.2em 0.25em; }
 body.compact .top { padding-bottom: 0; }
 body.compact .slot { padding: 0.2em; }
-body.compact .foot { font-size: 3.8em; padding: 0 0.4em; }
+body.compact .foot { padding: 0 0.4em; }
 .options {
 	background: #fff;
 	border: 1px solid #ccc;
@@ -572,13 +649,24 @@ CSS;
 		for ($r = 1; $r <= 4; $r++) {
 			$w = 5 * $c;
 			$h = 6 * $r;
-			$css .= '.size-' . $c . 'x' . $r . ' {' . "\n"
+			$sel = '.size-' . $c . 'x' . $r;
+			$css .= $sel . ' {' . "\n"
 				. "\t" . 'aspect-ratio: ' . $w . ' / ' . $h . ';' . "\n"
 				. "\t" . 'width: min(100%, calc((100vh - 3vw) * ' . $w . ' / ' . $h . '));' . "\n"
 				. '}' . "\n"
-				. '.size-' . $c . 'x' . $r . ' .stage {' . "\n"
-				. "\t" . 'font-size: min(1vw, calc((100vh - 3vw) * ' . $w . ' / ' . $h . ' * 0.01));' . "\n"
-				. '}' . "\n";
+				. $sel . ' .stage { font-size: ' . oev_widget_vu($w, $h, 1) . '; }' . "\n"
+				. $sel . ' .when { font-size: ' . oev_widget_vu($w, $h, 4) . '; }' . "\n"
+				. $sel . ' .header h1 { font-size: ' . oev_widget_vu($w, $h, 3.8) . '; }' . "\n"
+				. $sel . ' .header .sub { font-size: ' . oev_widget_vu($w, $h, 1.6) . '; }' . "\n"
+				. $sel . ' .name { font-size: ' . oev_widget_vu($w, $h, 2.4) . '; }' . "\n"
+				. $sel . ' .val { font-size: ' . oev_widget_vu($w, $h, 5) . '; }' . "\n"
+				. $sel . ' .oev-foot, ' . $sel . ' .foot { font-size: ' . oev_widget_vu($w, $h, 4.4) . '; }' . "\n"
+				. 'body.compact ' . $sel . ' .header h1 { font-size: ' . oev_widget_vu($w, $h, 3.2) . '; }' . "\n"
+				. 'body.compact ' . $sel . ' .header .sub { font-size: ' . oev_widget_vu($w, $h, 1.4) . '; }' . "\n"
+				. 'body.compact ' . $sel . ' .when { font-size: ' . oev_widget_vu($w, $h, 3.4) . '; }' . "\n"
+				. 'body.compact ' . $sel . ' .val { font-size: ' . oev_widget_vu($w, $h, 4.2) . '; }' . "\n"
+				. 'body.compact ' . $sel . ' .name { font-size: ' . oev_widget_vu($w, $h, 2.1) . '; }' . "\n"
+				. 'body.compact ' . $sel . ' .oev-foot, body.compact ' . $sel . ' .foot { font-size: ' . oev_widget_vu($w, $h, 3.8) . '; }' . "\n";
 		}
 	}
 	return $css;
@@ -587,7 +675,7 @@ CSS;
 function oev_widget_card_doc($body, $class = ''){
 	$css = oev_widget_card_css();
 	$attr = $class !== '' ? ' class="' . h($class) . '"' : '';
-	return '<!DOCTYPE html>' . "\n" . '<html lang="en">' . "\n" . '<head>' . "\n"
+	return '<!DOCTYPE html>' . "\n" . '<html lang="en" style="-webkit-text-size-adjust:100%">' . "\n" . '<head>' . "\n"
 		. '<meta charset="utf-8">' . "\n"
 		. '<meta name="viewport" content="width=device-width, initial-scale=1">' . "\n"
 		. '<meta name="robots" content="noindex, nofollow">' . "\n"
@@ -692,7 +780,7 @@ function oev_widget_card_html($data, $opts, $k = ''){
 		$out .= '<input type="hidden" name="k" value="' . h($k) . '">' . "\n";
 		$out .= '<input type="hidden" name="cfg" value="1">' . "\n";
 		$out .= '<h2>Widget options</h2>' . "\n";
-		$out .= '<p class="note">The address in your browser is what you paste into a home-screen widget app. Hide this panel first so the widget shows only the cards. Add &amp;opts=1 to the end of the widget link\'s querystring if you need this panel back.</p>' . "\n";
+		$out .= '<p class="note">The address in your browser is what you paste into a home-screen widget app. Custom names and these other options are saved with this widget link (the widget key), not with the charger, and they do not change MU Manager unit names. Each widget key has its own. Hide this panel first so the widget shows only the cards. Add &amp;opts=1 to the end of the widget link\'s querystring if you need this panel back.</p>' . "\n";
 		$out .= '<fieldset>' . "\n" . '<legend>Display</legend>' . "\n" . '<p>' . "\n";
 		$out .= '<label>' . $chk('title', $opts['title']) . ' Show title</label>' . "\n";
 		$out .= '<label>' . $chk('sum', $opts['sum']) . ' Show summary</label>' . "\n";
@@ -770,5 +858,8 @@ function oev_widget_card_html($data, $opts, $k = ''){
 function oev_widget_card_serve(){
 	$data = oev_widget_open(function($code, $msg){ oev_widget_card_err($code, $msg); });
 	$k = is_string($_GET['k'] ?? null) ? $_GET['k'] : '';
-	oev_widget_card_reply(200, oev_widget_card_html($data, oev_widget_card_opts($data['units']), $k));
+	$row = oev_widget_check($k);
+	$opts = oev_widget_card_opts($data['units'], oev_widget_opts_load($row));
+	if (!empty($opts['cfg']) && $row && !oev_cfg_maint()) oev_widget_opts_save((int)$row['id'], $opts);
+	oev_widget_card_reply(200, oev_widget_card_html($data, $opts, $k));
 }

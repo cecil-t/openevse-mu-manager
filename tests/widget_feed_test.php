@@ -116,6 +116,11 @@ $htmlHide = oev_widget_card_html($cdata, $optsHide, '');
 ck('hiding title, summary and time does not change the 4x2 container class', strpos($htmlHide, 'class="frame size-4x2 cols-4 rows-2"') !== false && strpos($htmlHide, '<h1>') === false && strpos($htmlHide, 'class="when"') === false);
 ck('the updated time is still the heartbeat clock time when that option is on', strpos($html0, 'class="when">4:15 PM</p>') !== false && strpos($html0, 'data-age') === false);
 ck('updated time sits upper left in the header, the title is centered, and the top-right corner stays clear', strpos($html0, '<div class="top">') !== false && preg_match('/<div class="top">\s*<p class="when">4:15 PM<\/p>\s*<div class="header">/s', $html0) && strpos($html0, 'class="corner"') !== false && strpos(oev_widget_card_css(), 'minmax(48px, 1fr)') !== false && strpos(substr($html0, strpos($html0, 'oev-foot foot')), '4:15 PM') === false);
+$css0 = oev_widget_card_css();
+ck('html disables text autosizing', strpos($css0, 'text-size-adjust: 100%') !== false);
+ck('the HTML root also sets the webkit text-size-adjust some webviews still need', strpos($html0, '<html lang="en" style="-webkit-text-size-adjust:100%">') !== false);
+ck('widget type is sized in container-tied vw units, not em a webview can inflate', strpos($css0, '.size-4x2 .name { font-size: ' . oev_widget_vu(20, 12, 2.4) . '; }') !== false && strpos($css0, '.size-4x2 .oev-foot, .size-4x2 .foot { font-size: ' . oev_widget_vu(20, 12, 4.4) . '; }') !== false && strpos($css0, 'font-size: 2.4em') === false && strpos($css0, 'font-size: 4.4em') === false);
+ck('the name band can wrap two full lines and does not shrink under the value', preg_match('/\.name \{[^}]*max-height: 2\.3em;[^}]*flex: 0 0 auto;/s', $css0) === 1);
 
 
 /* ---------- 2) the real feed over HTTP ---------- */
@@ -130,6 +135,7 @@ ck('fixture: setup_auth ran', $rc === 0);
 $cfg = new PDO('sqlite:' . "$site/data/openevse.db"); $cfg->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 ck('setup_auth makes the widget_keys table', (int)$cfg->query("SELECT count(*) FROM sqlite_master WHERE name = 'widget_keys'")->fetchColumn() === 1);
 ck('setup_auth includes token_enc', in_array('token_enc', array_column($cfg->query('PRAGMA table_info(widget_keys)')->fetchAll(), 'name'), true));
+ck('setup_auth includes card_opts', in_array('card_opts', array_column($cfg->query('PRAGMA table_info(widget_keys)')->fetchAll(), 'name'), true));
 
 /* table missing token_enc is healed, and existing hash-only rows are left alone */
 $healdb = new PDO('sqlite::memory:'); $healdb->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
@@ -138,6 +144,7 @@ $healdb->exec("INSERT INTO widget_keys (selector, token_hash, label, created_at)
 oev_widget_table($healdb);
 $colsH = array_column($healdb->query('PRAGMA table_info(widget_keys)')->fetchAll(), 'name');
 ck('oev_widget_table adds token_enc to an older table', in_array('token_enc', $colsH, true));
+ck('oev_widget_table adds card_opts to an older table', in_array('card_opts', $colsH, true));
 ck('healing leaves the existing row in place', (int)$healdb->query("SELECT count(*) FROM widget_keys WHERE selector = 'abcdef0123456789' AND token_enc IS NULL")->fetchColumn() === 1);
 
 $cfg->exec("INSERT INTO load_groups (id, name, max_load) VALUES (1, 'Fixture group', 48)");
@@ -238,6 +245,23 @@ list($c, , $b) = $get('/widget/card.php?k=' . $key . '&opts=0&n1=Front');
 ck('card honors a custom name from the query string', $c === 200 && strpos($b, 'class="name">Front<') !== false && strpos($b, 'class="name">Fixture: Bay 1<') === false);
 list($c, , $panel) = $get('/widget/card.php?k=' . $key . '&u1=1&u2=1&u3=1&cols=1&rows=1');
 ck('options form groups chargers by load group and shows the custom-name limit', $c === 200 && strpos($panel, 'class="gname">Fixture group<') !== false && strpos($panel, 'class="gname">No load group<') !== false && strpos($panel, 'Fixture: Bay 1') !== false && strpos($panel, 'Fixture: Bay 2 120v') !== false && strpos($panel, 'name="n2"') !== false && strpos($panel, 'size="18"') !== false && strpos($panel, 'aria-label="Custom name for') !== false && strpos($panel, 'Custom name (max 18 characters)') !== false);
+
+$key2 = $mk('Second widget');
+$bay1 = (string)$cfg->query('SELECT name FROM evses WHERE id = 1')->fetchColumn();
+list($c, , $savedPage) = $get('/widget/card.php?k=' . $key2 . '&cfg=1&opts=0&cols=4&rows=2&title=1&sum=1&time=1&metric=kw&u1=1&u3=1&n1=Front');
+ck('submitting the options form saves them on that widget key and leaves unit names alone', $c === 200 && strpos($savedPage, 'class="name">Front<') !== false && $cfg->query('SELECT name FROM evses WHERE id = 1')->fetchColumn() === $bay1 && $bay1 === 'Fixture: Bay 1');
+$row2 = $cfg->query('SELECT card_opts FROM widget_keys WHERE selector = ' . $cfg->quote(explode('.', $key2)[0]))->fetch(PDO::FETCH_ASSOC);
+$jo = json_decode($row2['card_opts'] ?? '', true);
+ck('the stored options are on the key and include the custom name', is_array($jo) && (int)$jo['cols'] === 4 && (int)$jo['rows'] === 2 && in_array(1, $jo['selected'], true) && !in_array(2, $jo['selected'], true) && (string)($jo['names']['1'] ?? '') === 'Front');
+list($c, , $bare) = $get('/widget/card.php?k=' . $key2);
+ck('the short widget address uses the names and options saved on that key', $c === 200 && strpos($bare, 'class="name">Front<') !== false && strpos($bare, 'class="frame size-4x2') !== false && strpos($bare, '<form id="opts"') === false && substr_count($bare, 'class="slidebox card ') === 2);
+list($c, , $other) = $get('/widget/card.php?k=' . $key . '&opts=0');
+ck('a second widget key keeps its own names and does not use the first key\'s custom name', $c === 200 && strpos($other, 'class="name">Front<') === false && strpos($other, 'class="name">Fixture: Bay 1<') !== false);
+list($c, , $ov) = $get('/widget/card.php?k=' . $key2 . '&opts=0&n1=Temp');
+ck('a query-string name still overrides the saved name without writing the unit name', $c === 200 && strpos($ov, 'class="name">Temp<') !== false);
+$still = json_decode((string)$cfg->query('SELECT card_opts FROM widget_keys WHERE selector = ' . $cfg->quote(explode('.', $key2)[0]))->fetchColumn(), true);
+ck('an override without cfg does not replace the name saved on the key', is_array($still) && (string)($still['names']['1'] ?? '') === 'Front' && $cfg->query('SELECT name FROM evses WHERE id = 1')->fetchColumn() === 'Fixture: Bay 1');
+
 
 // W3C Nu HTML and CSS validators: zero messages (errors, warnings or info)
 $java = '/workspace/tools/jre/bin/java'; $vnu = '/workspace/tools/vnu.jar'; $cssjar = '/workspace/tools/css-validator.jar';

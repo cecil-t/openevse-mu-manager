@@ -17,11 +17,12 @@ connected, and an amber question mark when the reading is stale. A footer line s
 on the widget. The updated time (when shown) sits in the upper left, and the OpenEVSE title is centered, so the top-right corner stays clear of a screenshot-widget refresh button.
 
 Each card shows the exact MU Manager unit name, unless you set a custom name in the options. Open the address in a browser to change options (title, summary, updated time, kW or amps, smaller text,
-columns and rows, and, under each load group, a checkbox and an optional custom name per charger). Submit the form; the choices become query parameters on the
-same address, which is what you paste into the widget app. Set `opts=0` (or choose "Hide this panel") so the
+columns and rows, and, under each load group, a checkbox and an optional custom name per charger). Submit the form; the choices (including custom names) are saved with that widget key, so each link can have its
+own names and options, and MU Manager unit names are never changed. The address with just the key is enough
+to paste into the widget app. Set `opts=0` (or choose "Hide this panel") so the
 widget shows only the cards. Add `&opts=1` to the end of the widget link's querystring if you need the panel back. The columns × rows size is a fixed widget container sized like a Samsung One UI launcher widget (each cell about 5:6, so 4×2 is 5:3). It fits the viewport while keeping that aspect ratio and never changes when a charger is turned off or the title or summary is hidden. Unused cells stay empty so the remaining cards keep the same size, and at most that many chargers are shown so they stay
 readable. The first N selected are used, and the options panel (and the summary, when some are left off)
-says so. A blank custom name uses the unit name; custom names are kept in the address (max 18 characters, enough for two lines on the narrowest 6-column card on a 412px-wide phone). The page works without JavaScript; a small script only disables extra charger checkboxes once the
+says so. A blank custom name uses the unit name; custom names are stored with the widget key, not with the charger (max 18 characters, enough for two lines on the narrowest 6-column card on a 412px-wide phone). The page works without JavaScript; a small script only disables extra charger checkboxes once the
 cap is reached.
 
 
