@@ -80,7 +80,10 @@ ck('stale summary ignores old numbers', oev_widget_card_tally($shown, true) === 
 $cdata = array('ok' => true, 'stale' => false, 'updated' => '4:15 PM', 'units' => $labu);
 $opts0 = array('cfg' => false, 'title' => true, 'sum' => true, 'time' => true, 'compact' => false, 'metric' => 'kw', 'cols' => 4, 'rows' => 2, 'cap' => 8, 'panel' => false, 'selected' => $allon['selected']);
 $html0 = oev_widget_card_html($cdata, $opts0, 'should-not-appear.secret');
-ck('widget view has the OpenEVSE title and no options form', strpos($html0, '<h1>Open<span>EVSE</span></h1>') !== false && strpos($html0, 'id="opts"') === false && strpos($html0, '<script') === false);
+ck('widget view has the OpenEVSE title and no options form', (strpos($html0, '<h1>Open<span>EVSE</span></h1>') !== false || strpos($html0, 'Open<span>EVSE</span></a></h1>') !== false) && strpos($html0, 'id="opts"') === false && strpos($html0, '<script') === false);
+ck('the OpenEVSE title links to the MU Manager home page in slash form', oev_widget_title_html('https://home.hasslers.net/openevse/') === '<h1><a href="https://home.hasslers.net/openevse/">Open<span>EVSE</span></a></h1>' && oev_widget_title_html('') === '<h1>Open<span>EVSE</span></h1>');
+ck('the title link does not carry the widget key', strpos(oev_widget_title_html('https://home.hasslers.net/openevse/'), '?') === false && strpos(oev_widget_title_html('https://home.hasslers.net/openevse/'), 'k=') === false && strpos(oev_widget_title_html('https://home.hasslers.net/openevse/'), 'should-not-appear') === false);
+
 ck('widget view does not put the key in the HTML', strpos($html0, 'should-not-appear') === false && strpos($html0, 'secret') === false);
 ck('charging card shows kW, plugged shows a plug, idle a dash, stale a question mark', strpos($html0, '11.1') !== false && strpos($html0, 'kW') !== false && strpos($html0, 'aria-label="3F, plugged in"') !== false && strpos($html0, 'viewBox="0 0 24 24"') !== false && strpos($html0, 'aria-label="120v, not connected"') !== false && strpos($html0, 'aria-label="2F, no recent data"') !== false && strpos($html0, 'class="slidebox card stale"') !== false);
 ck('kW and A sit in a unit line under the number, and each charger is its own slidebox card', strpos($html0, '<span class="num">11.1</span><span class="unit">kW</span>') !== false && substr_count($html0, 'class="slidebox card ') === 6);
@@ -128,6 +131,7 @@ ck('the HTML root also sets the webkit text-size-adjust some webviews still need
 ck('widget type is sized in container-tied vw units, not em a webview can inflate', strpos($css0, '.size-4x2 .name { font-size: ' . oev_widget_vu(20, 12, 2.7) . '; }') !== false && strpos($css0, '.size-4x2 .oev-foot, .size-4x2 .foot { font-size: ' . oev_widget_vu(20, 12, 4.4) . '; }') !== false && strpos($css0, 'font-size: 2.4em') === false && strpos($css0, 'font-size: 4.4em') === false);
 ck('the name band can wrap two full lines and does not shrink under the value', preg_match('/\.name \{[^}]*max-height: 2\.86em;[^}]*flex: 0 0 auto;/s', $css0) === 1);
 ck('card column widths are scoped to the card grid, not the container size class', strpos($css0, '.cards.cols-3 .slot { width: 33.33%; }') !== false && strpos($css0, '.cards.cols-4 .slot { width: 25%; }') !== false);
+ck('the OpenEVSE title link keeps the existing colors and has no underline', preg_match('/\.header h1 a \{[^}]*color: inherit;[^}]*text-decoration: none;/s', $css0) === 1);
 
 
 /* ---------- 2) the real feed over HTTP ---------- */
@@ -222,6 +226,8 @@ ck('card, good key, hidden options: 200 HTML', $c === 200 && stripos($h, 'text/h
 ck('card: no cookie, no redirect', stripos($h, 'set-cookie') === false && stripos($h, 'location:') === false);
 ck('card headers: no-store, no-referrer, noindex, refresh', stripos($h, 'cache-control: no-store') !== false && stripos($h, 'referrer-policy: no-referrer') !== false && stripos($h, 'x-robots-tag: noindex') !== false && preg_match('/^refresh:\\s*60\\b/mi', $h) === 1);
 ck('card shows the fixture units and summary', strpos($b, 'Bay 1') !== false && strpos($b, '11.1') !== false && strpos($b, 'Open<span>EVSE</span>') !== false);
+ck('card title links to the site home in slash form and does not include the widget key', preg_match('/<h1><a href="(https:\/\/127\.0\.0\.1:' . $port . '\/)">Open<span>EVSE<\/span><\/a><\/h1>/', $b, $hm) === 1 && substr($hm[1], -1) === '/' && strpos($hm[1], '?') === false && strpos($hm[1], 'k=') === false && strpos($hm[1], $key) === false);
+
 foreach (array('192.0.2', 'fixtureuser', 'fixture-secret-pw', 'evseurl', 'password', explode('.', $key)[1], 'token', 'secret') as $bad) ck("card body has nothing private: no '$bad'", stripos($b, $bad) === false);
 list($c, , $b403) = $get('/widget/card.php'); ck('card, no key: 403 HTML, one plain answer', $c === 403 && strpos($b403, 'Not allowed') !== false && strpos($b403, '<!DOCTYPE html>') !== false && strpos($b403, 'id="opts"') === false);
 list($c, , $b403b) = $get('/widget/card.php?k=' . substr($key, 0, 16) . '.' . str_repeat('0', 48)); ck('card, wrong key: 403, same answer', $c === 403 && $b403b === $b403);
