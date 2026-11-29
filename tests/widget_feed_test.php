@@ -110,7 +110,7 @@ ck('4 chargers in a 4x2 widget use two wider columns inside the same 4x2 contain
 $opts5 = $opts0; $opts5['selected'] = array(1 => true, 2 => false, 3 => true, 4 => true, 5 => true, 9 => true);
 $html5 = oev_widget_card_html($cdata, $opts5, '');
 ck('5 chargers in a 4x2 widget lay out as 3 + 2, with one empty slot and no change to the container', substr_count($html5, 'class="slot') === 6 && substr_count($html5, 'class="slidebox card ') === 5 && substr_count($html5, 'class="slot empty"') === 1 && strpos($html5, 'class="frame size-4x2 cols-4 rows-2"') !== false && strpos($html5, 'class="cards cols-3 rows-2"') !== false);
-ck('the custom-name limit stays 16; a 6-column card is still the narrowest', OEV_WIDGET_NAME_MAX === 16);
+ck('the custom-name limit is 15 for two lines on the narrowest 6-column card', OEV_WIDGET_NAME_MAX === 15);
 ck('the widget has a calm background, not the circuit-board image', strpos(oev_widget_card_css(), 'circuit') === false && strpos(oev_widget_card_css(), '#e8e8e8') !== false);
 ck('unit names sit on the MU Manager green header band', strpos(oev_widget_card_css(), 'background: #00706f') !== false && strpos($html0, 'class="name">3R<') !== false);
 $optsN = $opts0; $optsN['names'] = array(1 => 'Front', 3 => oev_widget_custom_name('A very long custom name XXX'));
@@ -132,7 +132,7 @@ ck('updated time sits upper left in the header, the title is centered, and the t
 $css0 = oev_widget_card_css();
 ck('html disables text autosizing', strpos($css0, 'text-size-adjust: 100%') !== false);
 ck('the HTML root also sets the webkit text-size-adjust some webviews still need', strpos($html0, '<html lang="en" style="-webkit-text-size-adjust:100%">') !== false);
-ck('widget type is sized in container-tied vw units, not em a webview can inflate', strpos($css0, '.size-4x2 .name { font-size: ' . oev_widget_vu(20, 12, 2.7) . '; }') !== false && strpos($css0, '.size-4x2 .val { font-size: ' . oev_widget_vu(20, 12, 5) . '; }') !== false && strpos($css0, '.size-4x2 .oev-foot, .size-4x2 .foot { font-size: ' . oev_widget_vu(20, 12, 4.4) . '; }') !== false && strpos($css0, 'font-size: 2.4em') === false && strpos($css0, 'font-size: 4.4em') === false);
+ck('widget type is sized in container-tied vw units, not em a webview can inflate', strpos($css0, '.size-4x2 .name { font-size: ' . oev_widget_vu(20, 12, 3.0) . '; }') !== false && strpos($css0, '.size-4x2 .strow { font-size: ' . oev_widget_vu(20, 12, 2.65) . '; }') !== false && strpos($css0, '.size-4x2 .val { font-size: ' . oev_widget_vu(20, 12, 5.6) . '; }') !== false && strpos($css0, '.size-4x2 .oev-foot, .size-4x2 .foot { font-size: ' . oev_widget_vu(20, 12, 4.4) . '; }') !== false && strpos($css0, 'font-size: 2.4em') === false && strpos($css0, 'font-size: 4.4em') === false);
 ck('the name band can wrap two full lines and does not shrink under the value', preg_match('/\.name \{[^}]*max-height: 2\.86em;[^}]*flex: 0 0 auto;/s', $css0) === 1);
 ck('card column widths are scoped to the card grid, not the container size class', strpos($css0, '.cards.cols-3 .slot { width: 33.33%; }') !== false && strpos($css0, '.cards.cols-4 .slot { width: 25%; }') !== false);
 ck('the OpenEVSE title link keeps the existing colors and has no underline', preg_match('/\.header h1 a \{[^}]*color: inherit;[^}]*text-decoration: none;/s', $css0) === 1);

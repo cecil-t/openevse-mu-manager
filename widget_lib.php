@@ -23,7 +23,7 @@ require_once __DIR__ . '/volts_lib.php';     // evse_volts(): the one voltage ru
 require_once __DIR__ . '/util_lib.php';      // oev_sess_ro()
 
 define('OEV_WIDGET_STALE', 90);              // seconds: a unit (or the heartbeat) older than this shows as unknown
-define('OEV_WIDGET_NAME_MAX', 16);           // custom card names: 2 lines at the narrowest 6-column card on a 412px-wide phone
+define('OEV_WIDGET_NAME_MAX', 15);           // custom card names: 2 lines at the narrowest 6-column card on a 412px-wide phone
 
 function oev_widget_table($db){
 	$db->exec('CREATE TABLE IF NOT EXISTS widget_keys (id INTEGER PRIMARY KEY, selector TEXT NOT NULL UNIQUE, token_hash TEXT NOT NULL, token_enc TEXT, label TEXT, created_at INTEGER, created_by INTEGER, revoked_at INTEGER, last_used_at INTEGER)');
@@ -723,16 +723,16 @@ CSS;
 				. $sel . ' .when { font-size: ' . oev_widget_vu($w, $h, 4) . '; }' . "\n"
 				. $sel . ' .header h1 { font-size: ' . oev_widget_vu($w, $h, 4.5) . '; }' . "\n"
 				. $sel . ' .header .sub { font-size: ' . oev_widget_vu($w, $h, 1.6) . '; }' . "\n"
-				. $sel . ' .name { font-size: ' . oev_widget_vu($w, $h, 2.7) . '; }' . "\n"
-				. $sel . ' .strow { font-size: ' . oev_widget_vu($w, $h, 2.35) . '; }' . "\n"
-				. $sel . ' .val { font-size: ' . oev_widget_vu($w, $h, 5) . '; }' . "\n"
+				. $sel . ' .name { font-size: ' . oev_widget_vu($w, $h, 3.0) . '; }' . "\n"
+				. $sel . ' .strow { font-size: ' . oev_widget_vu($w, $h, 2.65) . '; }' . "\n"
+				. $sel . ' .val { font-size: ' . oev_widget_vu($w, $h, 5.6) . '; }' . "\n"
 				. $sel . ' .oev-foot, ' . $sel . ' .foot { font-size: ' . oev_widget_vu($w, $h, 4.4) . '; }' . "\n"
 				. 'body.compact ' . $sel . ' .header h1 { font-size: ' . oev_widget_vu($w, $h, 3.8) . '; }' . "\n"
 				. 'body.compact ' . $sel . ' .header .sub { font-size: ' . oev_widget_vu($w, $h, 1.4) . '; }' . "\n"
 				. 'body.compact ' . $sel . ' .when { font-size: ' . oev_widget_vu($w, $h, 3.4) . '; }' . "\n"
-				. 'body.compact ' . $sel . ' .strow { font-size: ' . oev_widget_vu($w, $h, 2.1) . '; }' . "\n"
-				. 'body.compact ' . $sel . ' .val { font-size: ' . oev_widget_vu($w, $h, 4.2) . '; }' . "\n"
-				. 'body.compact ' . $sel . ' .name { font-size: ' . oev_widget_vu($w, $h, 2.35) . '; }' . "\n"
+				. 'body.compact ' . $sel . ' .strow { font-size: ' . oev_widget_vu($w, $h, 2.35) . '; }' . "\n"
+				. 'body.compact ' . $sel . ' .val { font-size: ' . oev_widget_vu($w, $h, 4.7) . '; }' . "\n"
+				. 'body.compact ' . $sel . ' .name { font-size: ' . oev_widget_vu($w, $h, 2.6) . '; }' . "\n"
 				. 'body.compact ' . $sel . ' .oev-foot, body.compact ' . $sel . ' .foot { font-size: ' . oev_widget_vu($w, $h, 3.8) . '; }' . "\n";
 		}
 	}
