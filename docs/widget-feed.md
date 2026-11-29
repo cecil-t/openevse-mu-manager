@@ -21,7 +21,7 @@ own names and options, and MU Manager unit names are never changed. The address 
 to paste into the widget app. Set `opts=0` (or choose "Hide this panel") so the
 widget shows only the cards. Add `&opts=1` to the end of the widget link's querystring if you need the panel back. The columns × rows size is a fixed widget container sized like a Samsung One UI launcher widget (each cell about 5:6, so 4×2 is 5:3). It fits the viewport while keeping that aspect ratio and never changes when a charger is turned off or the title or summary is hidden. If fewer chargers are shown than the grid holds, the cards use fewer columns so they get wider (for example, five chargers in a 4×2 widget use three columns); card height stays based on the number of rows, and the container size does not change. At most that many chargers are shown so they stay
 readable. The first N selected are used, and the options panel (and the summary, when some are left off)
-says so. A blank custom name uses the unit name; custom names are stored with the widget key, not with the charger (max 16 characters, enough for two lines on the narrowest 6-column card on a 412px-wide phone). The page works without JavaScript; a small script only disables extra charger checkboxes once the
+says so. A blank custom name uses the unit name; custom names are stored with the widget key, not with the charger (max 15 characters, enough for two lines on the narrowest 6-column card on a 412px-wide phone). The page works without JavaScript; a small script only disables extra charger checkboxes once the
 cap is reached.
 
 
