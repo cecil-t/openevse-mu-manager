@@ -44,6 +44,7 @@ function evse_lb_checkin_age($u){
 }
 
 require_once __DIR__ . '/run_lib.php';
+require_once __DIR__ . '/evse_state.php';   // evse_state_text(), evse_pill_title() — same labels as the home page
 function evse_home_slow_file($unit){ return oev_cache_dir() . '/oev_home_slow_' . md5((string)$unit['evseurl']) . '.json'; }
 function evse_home_slow_get($unit){ $c = @json_decode((string)@file_get_contents(evse_home_slow_file($unit)), true); return is_array($c) ? $c : null; }
 function evse_home_slow_clear($unit){ @unlink(evse_home_slow_file($unit)); }
@@ -83,22 +84,32 @@ function evse_home_all($units, $hb, $grouped){
 	return $o;
 }
 
-// what the pages show for one grouped unit, from its heartbeat entry (lbstate.php sends this to the
-// pages' live-update script, index.php / lbstatus.php render the same on load)
-function evse_lb_view($u){
+// the status pill one grouped unit shows, from its heartbeat entry (same words and class as the home page)
+function evse_lb_pill($u){
 	$code = ($u['state'] ?? null) === null ? -1 : (int)$u['state'];
 	$paused = !empty($u['lb_paused']);
-	$set = $u['setting'] ?? null; $sv = $u['saved'] ?? null;
-	$ca = evse_lb_checkin_age($u);
 	return array(
-		'id'=>(int)$u['id'], 'ok'=>!empty($u['ok']), 'code'=>$code,
+		'code'=>$code,
+		'paused'=>$paused,
 		'pill'=>$paused ? 'Paused' : ($code == -1 ? 'Connection Error' : evse_state_text($code)),
 		'pill_cls'=>in_array($code, array(1, 2, 3, 254, 255), true) ? 's' . $code : 'serr',
 		'pill_title'=>evse_pill_title($code, $paused),
-		'plugged'=>!empty($u['plugged']), 'charging'=>$code == 3, 'amps'=>$u['amps'] ?? null,
+		'plugged'=>!empty($u['plugged']),
+		'charging'=>$code == 3);
+}
+
+// what the pages show for one grouped unit, from its heartbeat entry (lbstate.php sends this to the
+// pages' live-update script, index.php / lbstatus.php render the same on load)
+function evse_lb_view($u){
+	$pill = evse_lb_pill($u);
+	$set = $u['setting'] ?? null; $sv = $u['saved'] ?? null;
+	$ca = evse_lb_checkin_age($u);
+	return $pill + array(
+		'id'=>(int)$u['id'], 'ok'=>!empty($u['ok']),
+		'amps'=>$u['amps'] ?? null,
 		'label'=>($set !== null && (int)$set > 0) ? evse_amps_label($set, $sv) : '',
 		'label_title'=>($set !== null && $sv !== null && (int)$set < (int)$sv) ? 'Temporary ' . (int)$set . ' A (saved ' . (int)$sv . ' A)' : 'Saved setting',
 		'setting'=>$set, 'saved'=>$sv, 'note'=>evse_lb_note($u), 'why'=>$u['why'] ?? '',
 		'checkin'=>$ca, 'stale'=>($ca === null || $ca > 90),
-		'cap'=>$u['cap'] ?? null, 'paused'=>$paused, 'sleepfree'=>!empty($u['sleepfree']));
+		'cap'=>$u['cap'] ?? null, 'sleepfree'=>!empty($u['sleepfree']));
 }
