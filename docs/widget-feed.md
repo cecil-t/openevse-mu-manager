@@ -62,3 +62,22 @@ page. The feed never calls a unit. If the heartbeat, or one unit's check-in, is 
 
 Files: `widget/card.php`, `widget/feed.php`, `widget_lib.php` (blocked from the web like the other libraries), the
 Home-screen widget section in `settings.php`, and the `widget_keys` table. Test: `php tests/widget_feed_test.php`.
+
+## Android app endpoints
+
+The Android app (a full-screen view of the site plus a native home-screen widget) uses two more pages. Both are
+additive: `card.php` and `feed.php` work exactly as before.
+
+- `widget/cards.php?k=<widget key>`: the same gate as `feed.php` (GET or HEAD, `https`, a good key, one `403` answer
+  for a missing, wrong or turned-off key). It returns what `card.php` draws, from the key's saved options only:
+  `title`, `sum`, `compact`, `metric`, `cols`, `rows`, `card_cols`, `updated`, `sub`, `summary` and `cards` (the
+  picked chargers in card order, each with `name` (the custom name or the exact unit name), `status`, `pill`,
+  `pill_cls`, `plugged`, and `num` and `unit` while charging). Options in the address are ignored and nothing is saved.
+- `widget/pair.php`: gives the app a widget key with no key pasting. It needs the app's logged-in session (the
+  WebView's login cookie) and an admin login; view-only links and viewer logins are refused. `GET` returns the CSRF
+  value. `POST` needs that value (double-submit, like every form) and an `X-Requested-With: OEMU-App` header; it
+  returns the key the app already has if that key still works, otherwise a new key labelled
+  `Android app (<phone model>)`. App keys are normal widget keys: they are listed in Settings > Users >
+  Home-screen widget and turned off there, and the app's widget options page is `card.php` with that key.
+
+Test: `php tests/widget_app_test.php`.

@@ -988,3 +988,72 @@ function oev_widget_card_serve(){
 	if (!empty($opts['cfg']) && $row && !oev_cfg_maint()) oev_widget_opts_save((int)$row['id'], $opts);
 	oev_widget_card_reply(200, oev_widget_card_html($data, $opts, $k));
 }
+
+// ---- native app (widget/cards.php and widget/pair.php) ----
+
+// what widget/card.php draws, as data for a native home-screen widget: the same picked chargers, card columns,
+// display names, status pills, kW or amps and summary, from this key's saved options. Nothing is saved here.
+function oev_widget_cards_data($data, $opts){
+	list($shown, $chosen, $omitted) = oev_widget_card_pick($data['units'], $opts);
+	$stale = !empty($data['stale']);
+	$sum = oev_widget_card_tally($shown, $stale);
+	if ($omitted > 0) $sum .= ' · showing ' . count($shown) . ' of ' . count($chosen) . ' selected';
+	$site = function_exists('oev_site_name') ? oev_site_name() : 'OpenEVSE MU Manager';
+	$sub = trim((string)preg_replace('/^\s*open\s*evse\b[\s:-]*/i', '', $site));
+	if ($sub === '') $sub = $site;
+	$cards = array();
+	foreach ($shown as $u) {
+		$st = (string)($u['status'] ?? '');
+		$c = array('id' => (int)$u['id'], 'name' => oev_widget_card_display_name($u, $opts), 'status' => $st,
+			'pill' => (string)($u['pill'] ?? ''), 'pill_cls' => ((string)($u['pill'] ?? '') !== '') ? oev_widget_pill_cls((string)($u['pill_cls'] ?? '')) : '',
+			'plugged' => !empty($u['plugged']), 'num' => '', 'unit' => '');
+		if ($st === 'charging') {
+			if ($opts['metric'] === 'amps') { $c['num'] = sprintf('%.1f', (float)$u['amps']); $c['unit'] = 'A'; }
+			else { $c['num'] = sprintf('%.1f', (float)$u['kw']); $c['unit'] = 'kW'; }
+		} elseif ($c['pill'] === '') $c['num'] = ($st === 'unknown') ? '?' : '-';
+		$cards[] = $c;
+	}
+	return array('ok' => true, 'stale' => $stale, 'updated' => ($opts['time'] && !empty($data['updated'])) ? (string)$data['updated'] : '',
+		'time' => (int)$data['time'], 'site' => $site, 'sub' => $sub, 'home' => function_exists('oev_site_url') ? oev_site_url() : '',
+		'title' => (bool)$opts['title'], 'sum' => (bool)$opts['sum'], 'compact' => (bool)$opts['compact'], 'metric' => $opts['metric'],
+		'cols' => (int)$opts['cols'], 'rows' => (int)$opts['rows'], 'card_cols' => oev_widget_card_grid_cols($shown, $opts['cols'], $opts['rows']),
+		'summary' => $sum, 'omitted' => $omitted, 'cards' => $cards);
+}
+// widget/cards.php: same gate as feed.php and card.php (GET or HEAD, https, a good key), JSON out
+function oev_widget_cards_serve(){
+	$data = oev_widget_open(function($code, $msg){ oev_widget_reply($code, array('ok' => false, 'error' => $msg)); });
+	$k = is_string($_GET['k'] ?? null) ? $_GET['k'] : '';
+	$saved = oev_widget_opts_load(oev_widget_check($k));
+	$q = $_GET; $_GET = array('k' => $k);   // saved options only: the app never overrides them in the address
+	$opts = oev_widget_card_opts($data['units'], $saved);
+	$_GET = $q;
+	oev_widget_reply(200, oev_widget_cards_data($data, $opts));
+}
+
+// widget/pair.php: the Android app gets a widget key for the admin who is logged in inside the app.
+// GET: who is logged in, plus the CSRF value for the POST. POST (CSRF + X-Requested-With header): the app's
+// current key back if it still works, else a new key labelled for the app. Keys are the normal widget keys:
+// listed in Settings > Users > Home-screen widget and turned off there.
+function oev_widget_app_label($device){
+	$d = trim((string)preg_replace('/[^A-Za-z0-9 ._()+-]/', '', is_string($device) ? $device : ''));
+	return 'Android app' . ($d !== '' ? ' (' . oev_widget_cut($d, 40) . ')' : '');
+}
+function oev_widget_pair_serve(){
+	header('Cache-Control: no-store');
+	header('X-Robots-Tag: noindex, nofollow');
+	$m = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+	if ($m !== 'GET' && $m !== 'POST') { header('Allow: GET, POST'); oev_widget_reply(405, array('ok' => false, 'error' => 'GET or POST only')); }
+	if (!oev_https()) oev_widget_reply(403, array('ok' => false, 'error' => 'Use https'));
+	$u = oev_require('view', true);   // 401 JSON if not logged in; view-only links are refused
+	if (($u['role'] ?? '') !== 'admin') oev_widget_reply(403, array('ok' => false, 'error' => 'Only an admin login can connect the widget.'));
+	if ($m === 'GET') oev_widget_reply(200, array('ok' => true, 'user' => oev_user_name($u), 'csrf' => oev_csrf_token()));
+	if (($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') !== 'OEMU-App' || !oev_csrf_ok()) oev_widget_reply(400, array('ok' => false, 'error' => 'Expired, try again'));
+	if (oev_cfg_maint()) { header('Retry-After: 60'); oev_widget_reply(503, array('ok' => false, 'error' => 'Busy, try again')); }
+	$cur = $_POST['key'] ?? '';
+	if (is_string($cur) && $cur !== '' && oev_widget_check($cur)) $tok = $cur;
+	else {
+		try { $tok = oev_widget_mint(oev_db(), oev_widget_app_label($_POST['device'] ?? ''), (int)$u['id']); }
+		catch (Throwable $e) { oev_widget_reply(503, array('ok' => false, 'error' => 'Busy, try again')); }
+	}
+	oev_widget_reply(200, array('ok' => true, 'reused' => $tok === $cur, 'key' => $tok));
+}
