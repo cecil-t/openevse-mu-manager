@@ -107,8 +107,8 @@ ck('the options panel sits outside the widget container', strpos($htmlC, 'class=
 $optsHide = $opts0; $optsHide['title'] = false; $optsHide['sum'] = false; $optsHide['time'] = false;
 $htmlHide = oev_widget_card_html($cdata, $optsHide, '');
 ck('hiding title, summary and time does not change the 4x2 container class', strpos($htmlHide, 'class="frame size-4x2 cols-4 rows-2"') !== false && strpos($htmlHide, '<h1>') === false && strpos($htmlHide, 'class="when"') === false);
-ck('the updated time is still the heartbeat clock time when that option is on', strpos($html0, 'class="when">4:15 PM</span>') !== false && strpos($html0, 'data-age') === false);
-ck('updated time sits in the summary line, and the top-right corner stays clear', preg_match('/<footer class="oev-foot foot">\s*<p>\s*<span class="when">4:15 PM<\/span>/', $html0) && strpos($html0, '<div class="top">') !== false && strpos($html0, '<div class="top">') < strpos($html0, 'class="when">4:15 PM') && strpos(oev_widget_card_css(), 'padding: 0 48px') !== false);
+ck('the updated time is still the heartbeat clock time when that option is on', strpos($html0, 'class="when">4:15 PM</p>') !== false && strpos($html0, 'data-age') === false);
+ck('updated time sits upper left in the header, the title is centered, and the top-right corner stays clear', strpos($html0, '<div class="top">') !== false && preg_match('/<div class="top">\s*<p class="when">4:15 PM<\/p>\s*<div class="header">/s', $html0) && strpos($html0, 'class="corner"') !== false && strpos(oev_widget_card_css(), 'minmax(48px, 1fr)') !== false && strpos(substr($html0, strpos($html0, 'oev-foot foot')), '4:15 PM') === false);
 
 
 /* ---------- 2) the real feed over HTTP ---------- */
