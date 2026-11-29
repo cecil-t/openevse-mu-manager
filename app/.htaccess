@@ -1,0 +1,9 @@
+# Android app download (help.php links to it when the .apk is here). Serve it as an Android package.
+AddType application/vnd.android.package-archive .apk
+<IfModule mod_headers.c>
+	<FilesMatch "\.apk$">
+		Header set Content-Disposition "attachment"
+		Header set Cache-Control "no-cache"
+		Header set X-Content-Type-Options "nosniff"
+	</FilesMatch>
+</IfModule>

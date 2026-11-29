@@ -22,6 +22,7 @@ $K['lb_fast'] = preg_match("/'fast_sec'\s*=>\s*(\d+)/", (string)@file_get_conten
 $K['hist'] = null;
 try { $sdb = oev_sess_ro(); $K['hist'] = $sdb->query('SELECT min(plug_in_at) FROM sessions')->fetchColumn(); $sdb = null; } catch (Exception $e) {}
 $hbm = (int)$S['heartbeat_min'];
+$apk = is_file(__DIR__ . '/app/OpenEVSE-MU-Manager.apk') ? (int)filesize(__DIR__ . '/app/OpenEVSE-MU-Manager.apk') : 0;   // the Android app download, only on sites that host it
 ?>
 <style>
 .hp{font-size:16px;line-height:1.5;color:#444;text-align:left}
@@ -33,7 +34,7 @@ $hbm = (int)$S['heartbeat_min'];
 .hp b{color:#333}
 </style>
 <div class="slidebox hp pgcard">
-<div class="toc"><a href="#home">Home page</a><a href="#data">Getting the data</a><a href="#lb">Load groups</a><a href="#clock">Unit clocks</a><a href="#fw">Firmware</a><a href="#volts">Voltage</a><a href="#mail">Emails</a><a href="#names">Names</a><a href="#logins">Logins</a><?=oev_is_admin() ? '<a href="#sys">System status</a><a href="#setup">Setup</a>' : ''?></div>
+<div class="toc"><a href="#home">Home page</a><a href="#data">Getting the data</a><a href="#lb">Load groups</a><a href="#clock">Unit clocks</a><a href="#fw">Firmware</a><a href="#volts">Voltage</a><a href="#mail">Emails</a><a href="#names">Names</a><a href="#logins">Logins</a><?=$apk ? '<a href="#app">Android app</a>' : ''?><?=oev_is_admin() ? '<a href="#sys">System status</a><a href="#setup">Setup</a>' : ''?></div>
 
 <h2 id="home">Home page</h2>
 <ul>
@@ -135,6 +136,14 @@ $NS = oev_host_suggest($NU); $NV = array_values(array_filter($NU, 'oev_unit_visi
 <li>A widget key (Settings) gives a phone home-screen widget a small read-only card page with each unit's name, charging, plugged in or idle, and the kW or amps. You choose which chargers to include, the size, custom names, and what to show; those choices are saved with that widget key and do not change MU Manager unit names. The same key also opens a JSON feed. You can copy the address again later, it is separate from the view-only link, and you can turn it off at any time.</li>
 <li>Your initials in the circle at the top right open a menu: Home, Session Reports, Account, Help, and Log out. Admins also get Settings, Unit List / Info (each unit's network and firmware details, with a CSV download) and System status.</li>
 </ul>
+<?php if ($apk) { ?>
+<h2 id="app">Android app</h2>
+<ul>
+<li><a href="app/OpenEVSE-MU-Manager.apk">Download the Android app</a> (OpenEVSE-MU-Manager.apk, <?=oev_v(round($apk / 1024) . ' KB')?>). It opens this site full screen with no address bar, keeps you logged in, and adds a home-screen widget that looks like the widget card page.</li>
+<li>To install it, open the download on your Android phone and allow your browser to install unknown apps when Android asks. It is not on Google Play. To update it, install a newer download over the old one.</li>
+<li>The first time, enter this site's address (<?=oev_v(oev_site_url())?>) and log in. With an admin login the widget connects by itself, and a widget key named "Android app" shows up in Settings, where you can turn it off. Touch and hold the widget or the app icon for Widget options.</li>
+</ul>
+<?php } ?>
 <?php if (oev_is_admin()) { ?>
 <h2 id="sys">System status (admins)</h2>
 <ul>

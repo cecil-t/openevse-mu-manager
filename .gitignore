@@ -42,3 +42,6 @@ Thumbs.db
 .user.ini
 tests/tmp/
 private/tmp/
+
+# Android app build output (hosted per site, not in the repo)
+app/*.apk
