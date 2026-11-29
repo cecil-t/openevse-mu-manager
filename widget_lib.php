@@ -219,35 +219,30 @@ function oev_widget_card_tally($shown, $stale){
 
 function oev_widget_card_css(){
 	return <<<'CSS'
-body {
-	margin: 0;
-	padding: 0;
-	font-family: Arial, Helvetica, sans-serif;
-	background-color: #202020;
-	background-image: url("../media/circuit-bg-bw.jpg");
-	color: #666;
-}
 html, body {
 	height: 100%;
 }
 body {
-	box-sizing: border-box;
+	margin: 0;
 	padding: 1.5vw;
+	box-sizing: border-box;
 	min-height: 100%;
+	font-family: Arial, Helvetica, sans-serif;
+	background: #e8e8e8;
+	color: #666;
 }
 body.widget {
 	display: flex;
 	flex-direction: column;
+	height: 100%;
 }
 .top {
 	display: flex;
 	align-items: flex-end;
 	justify-content: space-between;
-	margin: 0 0 1.2vw 0;
-	padding: 0.8vw 1.5vw 1vw 1.5vw;
-	background: #202020;
-	border-radius: 10px;
-	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+	flex: 0 0 auto;
+	margin: 0 0 1vw 0;
+	padding: 0 0.4vw 0.4vw 0.4vw;
 }
 .header {
 	padding: 0;
@@ -273,54 +268,73 @@ body.widget {
 	padding-left: 1.15em;
 	font-weight: bold;
 	font-size: 2.2vw;
-	color: #b6b6b6;
+	color: #666;
 	margin: -0.65em 0 0 0;
 }
 .when {
 	margin: 0 0 0.2em 0.8vw;
-	color: #b6b6b6;
+	color: #666;
 	font-size: 2.4vw;
 	white-space: nowrap;
+}
+.board {
+	flex: 1 1 auto;
+	min-height: 0;
 }
 .cards {
 	display: flex;
 	flex-wrap: wrap;
-	flex: 1 1 auto;
-	align-items: stretch;
 	list-style-type: none;
-	margin: 0 -0.6vw;
+	margin: 0;
 	padding: 0;
-	min-height: 0;
+	width: 100%;
+	height: 100%;
 }
-.cards .slidebox,
-.cards .card {
+.slot {
+	display: flex;
+	box-sizing: border-box;
+	padding: 0.6vw;
+}
+.cols-1 .slot { width: 100%; }
+.cols-2 .slot { width: 50%; }
+.cols-3 .slot { width: 33.33%; }
+.cols-4 .slot { width: 25%; }
+.cols-5 .slot { width: 20%; }
+.cols-6 .slot { width: 16.66%; }
+.rows-1 .slot { height: 100%; }
+.rows-2 .slot { height: 50%; }
+.rows-3 .slot { height: 33.33%; }
+.rows-4 .slot { height: 25%; }
+.slot .slidebox,
+.slot .card {
 	display: flex;
 	flex-direction: column;
-	align-items: center;
-	justify-content: center;
+	align-items: stretch;
+	justify-content: flex-start;
 	box-sizing: border-box;
-	margin: 0.6vw;
-	padding: 1vw 0.5vw;
+	width: 100%;
+	height: 100%;
+	margin: 0;
+	padding: 0;
+	overflow: hidden;
 	min-width: 0;
-	background: #eeeeee;
+	background: #fff;
 	border: 1px solid #ccc;
 	border-radius: 10px;
 	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
 	text-align: center;
 }
-.grid-1 .card { width: calc(100% - 1.2vw); }
-.grid-2 .card { width: calc(50% - 1.2vw); }
-.grid-3 .card { width: calc(33.33% - 1.2vw); }
-.grid-4 .card { width: calc(25% - 1.2vw); }
-.grid-5 .card { width: calc(20% - 1.2vw); }
-.grid-6 .card { width: calc(16.66% - 1.2vw); }
 .name {
-	color: #333;
-	font-size: 3.2vw;
+	display: block;
+	box-sizing: border-box;
+	width: 100%;
+	margin: 0;
+	padding: 0.55vw 0.4vw;
+	background: #00706f;
+	color: #fff;
+	font-size: 3vw;
 	font-weight: bold;
 	line-height: 1.2;
-	height: 1.2em;
-	max-width: 100%;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
@@ -330,12 +344,13 @@ body.widget {
 	flex-direction: column;
 	align-items: center;
 	justify-content: center;
-	font-size: 7.2vw;
+	flex: 1 1 auto;
+	font-size: 6.4vw;
 	font-weight: bold;
 	line-height: 1;
-	height: 1.45em;
-	margin-top: 0.4vw;
 	color: #333;
+	padding: 0.4vw 0.3vw;
+	min-height: 0;
 }
 .num {
 	display: block;
@@ -362,11 +377,12 @@ body.widget {
 }
 .oev-foot, .foot {
 	box-sizing: border-box;
+	flex: 0 0 auto;
 	background: #f6f6f6;
 	border: 1px solid #ccc;
 	border-radius: 8px;
 	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
-	margin: 1.2vw 0 0 0;
+	margin: 1vw 0 0 0;
 	padding: 0.8vw 1.5vw;
 	color: #444;
 	font-size: 2.5vw;
@@ -381,13 +397,13 @@ body.widget {
 }
 body.compact .header h1 { font-size: 4.4vw; }
 body.compact .header .sub { font-size: 1.8vw; }
-body.compact .val { font-size: 6vw; }
-body.compact .name { font-size: 2.8vw; }
-body.compact .top { padding: 0.5vw 1.2vw 0.6vw 1.2vw; }
-body.compact .cards .card { padding: 0.5vw 0.3vw; }
+body.compact .val { font-size: 5.2vw; }
+body.compact .name { font-size: 2.6vw; padding: 0.35vw 0.3vw; }
+body.compact .top { margin-bottom: 0.5vw; padding-bottom: 0.2vw; }
+body.compact .slot { padding: 0.35vw; }
 body.compact .foot { font-size: 2.2vw; padding: 0.5vw 1.2vw; }
 .options {
-	background: #eeeeee;
+	background: #fff;
 	border: 1px solid #ccc;
 	border-radius: 10px;
 	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
@@ -491,37 +507,42 @@ function oev_widget_card_html($data, $opts, $k = ''){
 		if ($when !== '') $out .= '<p class="when">' . h($when) . '</p>' . "\n";
 		$out .= '</div>' . "\n";
 	}
-	if ($shown) {
-		$out .= '<ul class="cards grid-' . $cols . '">' . "\n";
-		foreach ($shown as $u) {
-			$lab = (string)$u['label'];
-			$st = (string)$u['status'];
-			if ($st === 'charging') {
-				if ($opts['metric'] === 'amps') {
-					$num = sprintf('%.1f', (float)$u['amps']);
-					$aria = $lab . ', charging ' . $num . ' A';
-					$val = '<span class="num">' . h($num) . '</span><span class="unit">A</span>';
-				} else {
-					$num = sprintf('%.1f', (float)$u['kw']);
-					$aria = $lab . ', charging ' . $num . ' kW';
-					$val = '<span class="num">' . h($num) . '</span><span class="unit">kW</span>';
-				}
-			} elseif ($st === 'plugged') {
-				$aria = $lab . ', plugged in';
-				$val = '<span class="num">' . oev_widget_card_plug() . '</span><span class="unit"></span>';
-			} elseif ($st === 'unknown') {
-				$aria = $lab . ', no recent data';
-				$val = '<span class="num">?</span><span class="unit"></span>';
-				$st = 'stale';
-			} else {
-				$aria = $lab . ', not connected';
-				$val = '<span class="num">-</span><span class="unit"></span>';
-				$st = 'idle';
-			}
-			$out .= '<li class="slidebox card ' . h($st) . '" aria-label="' . h($aria) . '"><span class="name">' . h($lab) . '</span><span class="val">' . $val . '</span></li>' . "\n";
+	$out .= '<div class="board">' . "\n";
+	$out .= '<ul class="cards cols-' . $cols . ' rows-' . $rows . '">' . "\n";
+	$slots = $cols * $rows;
+	for ($i = 0; $i < $slots; $i++) {
+		if (!isset($shown[$i])) {
+			$out .= '<li class="slot empty" aria-hidden="true"><span class="vacant"></span></li>' . "\n";
+			continue;
 		}
-		$out .= '</ul>' . "\n";
+		$u = $shown[$i];
+		$lab = (string)$u['label'];
+		$st = (string)$u['status'];
+		if ($st === 'charging') {
+			if ($opts['metric'] === 'amps') {
+				$num = sprintf('%.1f', (float)$u['amps']);
+				$aria = $lab . ', charging ' . $num . ' A';
+				$val = '<span class="num">' . h($num) . '</span><span class="unit">A</span>';
+			} else {
+				$num = sprintf('%.1f', (float)$u['kw']);
+				$aria = $lab . ', charging ' . $num . ' kW';
+				$val = '<span class="num">' . h($num) . '</span><span class="unit">kW</span>';
+			}
+		} elseif ($st === 'plugged') {
+			$aria = $lab . ', plugged in';
+			$val = '<span class="num">' . oev_widget_card_plug() . '</span><span class="unit"></span>';
+		} elseif ($st === 'unknown') {
+			$aria = $lab . ', no recent data';
+			$val = '<span class="num">?</span><span class="unit"></span>';
+			$st = 'stale';
+		} else {
+			$aria = $lab . ', not connected';
+			$val = '<span class="num">-</span><span class="unit"></span>';
+			$st = 'idle';
+		}
+		$out .= '<li class="slot" aria-label="' . h($aria) . '"><div class="slidebox card ' . h($st) . '"><span class="name">' . h($lab) . '</span><span class="val">' . $val . '</span></div></li>' . "\n";
 	}
+	$out .= '</ul>' . "\n" . '</div>' . "\n";
 	if ($opts['sum'] || (!$shown && !$opts['title'] && $when === '')) {
 		$out .= '<footer class="oev-foot foot">' . "\n" . '<p>' . h($sum) . '</p>' . "\n" . '</footer>' . "\n";
 	}
@@ -551,7 +572,7 @@ function oev_widget_card_html($data, $opts, $k = ''){
 		$out .= '<label for="rows">Rows</label>' . "\n" . $sel('rows', 4, $rows) . "\n";
 		$out .= '</p>' . "\n";
 		$times = $cols . '×' . $rows;
-		$out .= '<p class="note">This ' . h($times) . ' size can show up to ' . $cap . ' charger' . ($cap === 1 ? '' : 's') . '.</p>' . "\n";
+		$out .= '<p class="note">This ' . h($times) . ' size keeps a fixed ' . h($times) . ' grid of up to ' . $cap . ' charger' . ($cap === 1 ? '' : 's') . '. Turning a charger off leaves an empty slot so the others stay the same size.</p>' . "\n";
 		if ($omitted > 0) {
 			$out .= '<p class="warn">Only the first ' . count($shown) . ' selected charger' . (count($shown) === 1 ? ' is' : 's are') . ' shown. '
 				. $omitted . ' selected charger' . ($omitted === 1 ? ' is' : 's are') . ' left off so the cards stay readable. The summary counts only the chargers on the widget.</p>' . "\n";

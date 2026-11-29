@@ -11,7 +11,7 @@ they share the same widget key.
 ## Card page
 
 `widget/card.php` is the page to point a home-screen widget at. It is server-rendered HTML (it does not need
-JavaScript). It uses the same MU Manager look (Arial, the circuit background, the OpenEVSE title) and shows
+JavaScript). It uses the same MU Manager look (Arial, a calm light background, the OpenEVSE title, and a green name band on each card) and shows
 one card per charger: kW in teal when charging, a plug icon when plugged in and idle, a gray dash when not
 connected, and an amber question mark when the reading is stale. A footer line summarizes only the chargers
 on the widget, and a small time shows when the heartbeat was last written.
@@ -19,8 +19,8 @@ on the widget, and a small time shows when the heartbeat was last written.
 Open the address in a browser to change options (title, summary, updated time, kW or amps, compact layout,
 columns and rows, and a checkbox per charger). Submit the form; the choices become query parameters on the
 same address, which is what you paste into the widget app. Set `opts=0` (or choose "Hide this panel") so the
-widget shows only the cards. The columns × rows size caps how many chargers are shown, so the cards stay
-readable: the first N selected are used, and the options panel (and the summary, when some are left off)
+widget shows only the cards. The columns × rows size is a fixed grid: unused cells stay empty when a charger is turned off, so the remaining cards keep the same size, and at most that many chargers are shown so they stay
+readable. The first N selected are used, and the options panel (and the summary, when some are left off)
 says so. The page works without JavaScript; a small script only disables extra charger checkboxes once the
 cap is reached.
 

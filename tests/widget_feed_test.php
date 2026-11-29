@@ -95,6 +95,13 @@ ck('cap leaves Extra and later chargers off the card row', strpos($htmlC, 'aria-
 ck('options form keeps the key as a hidden field and lists every charger', strpos($htmlC, 'name="k" value="abc"') !== false && strpos($htmlC, 'name="u9"') !== false && strpos($htmlC, 'Chargers to include') !== false);
 ck('options form is GET and has no login cookie language', strpos($htmlC, 'method="get"') !== false && strpos($htmlC, 'Set-Cookie') === false);
 
+ck('4x2 grid always has eight slots, even when fewer chargers are on it', substr_count($html0, 'class="slot') === 8 && substr_count($html0, 'class="slot empty"') === 2 && strpos($html0, 'cols-4 rows-2') !== false && substr_count($html0, 'class="slidebox card ') === 6);
+$opts4 = $opts0; $opts4['selected'] = array(1 => true, 2 => false, 3 => true, 4 => true, 5 => false, 9 => true);
+$html4 = oev_widget_card_html($cdata, $opts4, '');
+ck('turning chargers off keeps the 4x2 grid; remaining cards do not resize', substr_count($html4, 'class="slot') === 8 && substr_count($html4, 'class="slidebox card ') === 4 && substr_count($html4, 'class="slot empty"') === 4 && strpos($html4, 'cols-4 rows-2') !== false);
+ck('the widget has a calm background, not the circuit-board image', strpos(oev_widget_card_css(), 'circuit') === false && strpos(oev_widget_card_css(), '#e8e8e8') !== false);
+ck('unit names sit on the MU Manager green header band', strpos(oev_widget_card_css(), 'background: #00706f') !== false && strpos($html0, 'class="name">3R<') !== false);
+
 
 /* ---------- 2) the real feed over HTTP ---------- */
 $base = sys_get_temp_dir() . '/oev_widget_' . getmypid(); $site = "$base/site";
@@ -204,8 +211,13 @@ ck('card size cap and per-charger filter: only first selected is shown, summary 
 list($c, , $b) = $get('/widget/card.php?k=' . $key . '&opts=0&u1=1&u2=1&u3=1&cols=1&rows=1');
 ck('card 1x1 with three selected shows only the first and notes it in the summary', $c === 200 && strpos($b, 'Bay 1') !== false && strpos($b, 'Bay 2') === false && strpos($b, 'Bay 3') === false && strpos($b, 'showing 1 of 3 selected') !== false);
 ck('card 1x1 summary counts only the included charger (one charging, no Bay 2 kW)', strpos($b, '1 vehicle charging, 11.1 kW') !== false && strpos($b, '12.6') === false);
+
+list($c, , $b) = $get('/widget/card.php?k=' . $key . '&opts=0&cols=4&rows=2');
+ck('live 4x2 with three fixture units still lays out eight slots', $c === 200 && strpos($b, 'cols-4 rows-2') !== false && substr_count($b, 'class="slot') === 8 && substr_count($b, 'class="slidebox card ') === 3 && substr_count($b, 'class="slot empty"') === 5);
+list($c, , $b2) = $get('/widget/card.php?k=' . $key . '&opts=0&cols=4&rows=2&u1=1&u3=1');
+ck('live 4x2 with two chargers selected keeps eight slots and the same grid class', $c === 200 && strpos($b2, 'cols-4 rows-2') !== false && substr_count($b2, 'class="slot') === 8 && substr_count($b2, 'class="slidebox card ') === 2 && substr_count($b2, 'class="slot empty"') === 6);
 list($c, , $panel) = $get('/widget/card.php?k=' . $key . '&u1=1&u2=1&u3=1&cols=1&rows=1');
-ck('options panel explains the size cap', $c === 200 && strpos($panel, 'left off so the cards stay readable') !== false && strpos($panel, 'This 1×1 size can show up to 1 charger') !== false);
+ck('options panel explains the size cap', $c === 200 && strpos($panel, 'left off so the cards stay readable') !== false && strpos($panel, 'This 1×1 size keeps a fixed 1×1 grid') !== false);
 
 // W3C Nu HTML and CSS validators: zero messages (errors, warnings or info)
 $java = '/workspace/tools/jre/bin/java'; $vnu = '/workspace/tools/vnu.jar'; $cssjar = '/workspace/tools/css-validator.jar';
