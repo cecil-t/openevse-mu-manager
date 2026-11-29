@@ -196,7 +196,7 @@ function oev_widget_build($units, $hb, $ustate){
 	}
 	if (!$fresh || ($un && $un === count($units))) $sum = 'No recent data';
 	else {
-		$sum = $ch === 0 ? 'No vehicles charging' : ($ch === 1 ? '1 vehicle charging' : $ch . ' vehicles charging') . ', ' . sprintf('%.1f', $kw) . ' kW';
+		$sum = $ch === 0 ? 'No vehicles charging' : ($ch . ' charging, ' . sprintf('%.1f', $kw) . ' kW');
 		if ($pl) $sum .= " \u{00B7} " . $pl . ' plugged in';
 		if ($un) $sum .= " \u{00B7} " . $un . ' unknown';
 	}
@@ -354,7 +354,7 @@ function oev_widget_card_tally($shown, $stale){
 		elseif (($u['status'] ?? '') === 'plugged') $pl++;
 		elseif (($u['status'] ?? '') === 'unknown') $un++;
 	}
-	$sum = $ch === 0 ? 'No vehicles charging' : (($ch === 1 ? '1 vehicle charging' : $ch . ' vehicles charging') . ', ' . sprintf('%.1f', $kw) . ' kW');
+	$sum = $ch === 0 ? 'No vehicles charging' : ($ch . ' charging, ' . sprintf('%.1f', $kw) . ' kW');
 	if ($pl) $sum .= ' · ' . $pl . ' plugged in';
 	if ($un) $sum .= ' · ' . $un . ' unknown';
 	return $sum;
@@ -548,11 +548,38 @@ body {
 }
 .unit {
 	display: block;
-	font-size: 0.32em;
+	font-size: 0.40em;
 	font-weight: bold;
 	line-height: 1.2;
 	height: 1.2em;
 	margin-top: 0.15em;
+}
+.chgrow {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	justify-content: center;
+	gap: 0.15em;
+	min-width: 0;
+	max-width: 100%;
+}
+.chg {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	min-width: 0;
+}
+.chgrow .plug {
+	flex: 0 0 auto;
+	display: flex;
+	align-items: center;
+}
+.chgrow .plug svg {
+	display: block;
+	width: 0.5em;
+	height: 0.5em;
+	margin: 0;
 }
 .charging .val { color: teal; }
 .stale .val { color: #c06000; }
@@ -725,13 +752,13 @@ CSS;
 				. $sel . ' .header .sub { font-size: ' . oev_widget_vu($w, $h, 1.6) . '; }' . "\n"
 				. $sel . ' .name { font-size: ' . oev_widget_vu($w, $h, 3.0) . '; }' . "\n"
 				. $sel . ' .strow { font-size: ' . oev_widget_vu($w, $h, 2.65) . '; }' . "\n"
-				. $sel . ' .val { font-size: ' . oev_widget_vu($w, $h, 5.6) . '; }' . "\n"
+				. $sel . ' .val { font-size: ' . oev_widget_vu($w, $h, 5.0) . '; }' . "\n"
 				. $sel . ' .oev-foot, ' . $sel . ' .foot { font-size: ' . oev_widget_vu($w, $h, 4.4) . '; }' . "\n"
 				. 'body.compact ' . $sel . ' .header h1 { font-size: ' . oev_widget_vu($w, $h, 3.8) . '; }' . "\n"
 				. 'body.compact ' . $sel . ' .header .sub { font-size: ' . oev_widget_vu($w, $h, 1.4) . '; }' . "\n"
 				. 'body.compact ' . $sel . ' .when { font-size: ' . oev_widget_vu($w, $h, 3.4) . '; }' . "\n"
 				. 'body.compact ' . $sel . ' .strow { font-size: ' . oev_widget_vu($w, $h, 2.35) . '; }' . "\n"
-				. 'body.compact ' . $sel . ' .val { font-size: ' . oev_widget_vu($w, $h, 4.7) . '; }' . "\n"
+				. 'body.compact ' . $sel . ' .val { font-size: ' . oev_widget_vu($w, $h, 4.2) . '; }' . "\n"
 				. 'body.compact ' . $sel . ' .name { font-size: ' . oev_widget_vu($w, $h, 2.6) . '; }' . "\n"
 				. 'body.compact ' . $sel . ' .oev-foot, body.compact ' . $sel . ' .foot { font-size: ' . oev_widget_vu($w, $h, 3.8) . '; }' . "\n";
 		}
@@ -781,7 +808,7 @@ function oev_widget_pill_cls($c){
 	return in_array($c, array('s1', 's2', 's3', 's254', 's255', 'serr'), true) ? $c : 'serr';
 }
 
-// the value area: kW/amps unchanged while charging; other states use the dashboard status pill and a plug when connected
+// the value area: kW/amps while charging (with a plug when a vehicle is connected); other states use the dashboard status pill and a plug when connected
 function oev_widget_card_val($u, $opts){
 	$lab = oev_widget_card_display_name($u, $opts);
 	$pill = (string)($u['pill'] ?? '');
@@ -794,17 +821,20 @@ function oev_widget_card_val($u, $opts){
 		$plug = $plugged ? '<span class="plug" title="EV Connected">' . oev_widget_card_plug() . '</span>' : '';
 		$row = '<span class="strow">' . $plug . '<span class="st ' . h($pcls) . '"' . ($ptitle !== '' ? ' title="' . h($ptitle) . '"' : '') . '>' . h($pill) . '</span></span>';
 	}
-	// charging keeps today's kW/A typography and markup; a Charging pill would shrink or clip the value on a 4x2 / 6-column card
+	// charging keeps kW/A (no Charging pill, which would clip the value on a 4x2 / 6-column card) and shows the plug when connected
 	if ($st === 'charging') {
 		if ($opts['metric'] === 'amps') {
 			$num = sprintf('%.1f', (float)$u['amps']);
+			$unit = 'A';
 			$aria = $lab . ', charging ' . $num . ' A';
-			$val = '<span class="num">' . h($num) . '</span><span class="unit">A</span>';
 		} else {
 			$num = sprintf('%.1f', (float)$u['kw']);
+			$unit = 'kW';
 			$aria = $lab . ', charging ' . $num . ' kW';
-			$val = '<span class="num">' . h($num) . '</span><span class="unit">kW</span>';
 		}
+		if ($plugged) $aria .= ', connected';
+		$plug = $plugged ? '<span class="plug" title="EV Connected">' . oev_widget_card_plug() . '</span>' : '';
+		$val = '<span class="chgrow">' . $plug . '<span class="chg"><span class="num">' . h($num) . '</span><span class="unit">' . h($unit) . '</span></span></span>';
 		return array('html' => $val, 'aria' => $aria, 'class' => 'charging');
 	}
 	if ($row !== '') {

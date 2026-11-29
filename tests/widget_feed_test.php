@@ -27,7 +27,7 @@ ck('charging, not-charging and ready units use the dashboard pills', $d['u']['u1
 ck('plugged but not charging shows the plug', $d['u']['u4']['status'] === 'plugged' && $d['u']['u4']['display'] === "\u{1F50C}");
 ck('unit with old MQTT but fresh HTTP read is not unknown (monitor)', $d['u']['u2']['status'] === 'idle');
 ck('labels are the exact MU Manager unit names', $d['u']['u2']['label'] === 'Home: Bay 2 120v' && $d['u']['u3']['label'] === 'Home: Bay 3 (NACS)' && $d['u']['u3']['label'] === $d['u']['u3']['name']);
-ck('summary: 1 vehicle + plugged', $d['summary'] === "1 vehicle charging, 11.1 kW \u{00B7} 1 plugged in");
+ck('summary: 1 charging + plugged', $d['summary'] === "1 charging, 11.1 kW \u{00B7} 1 plugged in");
 ck('counts', $d['charging'] === 1 && $d['plugged_idle'] === 1 && $d['unknown'] === 0 && $d['kw'] === 11.1);
 ck('units list keeps the order given, keyed copy by id', count($d['units']) === 4 && $d['units'][1]['id'] === 2 && isset($d['u']['u4']));
 ck('evse_state_text covers every dashboard status', evse_state_text(0) === 'Starting' && evse_state_text(1) === 'Ready' && evse_state_text(2) === 'Not Charging' && evse_state_text(3) === 'Charging' && evse_state_text(4) === 'Error: Vent Required' && evse_state_text(5) === 'Error: Diode Check' && evse_state_text(6) === 'Error: GFCI Fault' && evse_state_text(7) === 'Error: Earth Ground' && evse_state_text(8) === 'Error: Stuck Relay' && evse_state_text(9) === 'Error: GFCI Test Failed' && evse_state_text(10) === 'Error: Over Temperature' && evse_state_text(11) === 'Error: Over Current' && evse_state_text(254) === 'Sleeping' && evse_state_text(255) === 'Disabled' && evse_state_text(99) === 'Error');
@@ -39,7 +39,7 @@ ck('summary: none charging', $d['summary'] === 'No vehicles charging' && $d['cha
 
 $d = oev_widget_build($units, $hb(array($e(1, 3, true, 20), $e(3, 3, true, 30), $e(4, 1, false, 0)), array($e(2, 3, true, 12))), $ust);
 ck('120 V unit: 12 A is 1.4 kW, not 2.9', $d['u']['u2']['kw'] === 1.4 && $d['u']['u2']['display'] === '1.4');
-ck('summary: 3 vehicles, total kW', $d['summary'] === '3 vehicles charging, 13.4 kW' && abs($d['kw'] - (20 * 240 + 30 * 240 + 12 * 120) / 1000) < 0.06);
+ck('summary: 3 charging, total kW', $d['summary'] === '3 charging, 13.4 kW' && abs($d['kw'] - (20 * 240 + 30 * 240 + 12 * 120) / 1000) < 0.06);
 
 $d = oev_widget_build($units, $hb(array($e(1, 3, true, 0.5)), array()), $ust);
 ck('a charging state still reports kW even under 1 A', $d['u']['u1']['status'] === 'charging' && $d['u']['u1']['pill'] === 'Charging' && $d['u']['u1']['display'] === '0.1');
@@ -77,7 +77,7 @@ ck('2x2 cap keeps the first four selected in card order', array_column($shown, '
 $some = array('selected' => array(4=>true,2=>false,5=>false,3=>true,1=>true,9=>false), 'cap' => 4, 'names' => array());
 list($shown, $chosen, $omitted) = oev_widget_card_pick($labu, $some);
 ck('unchecked chargers are left out of the widget and the cap count', array_column($shown, 'label') === array('1F', '3F', '3R') && $omitted === 0 && count($chosen) === 3);
-ck('summary counts only included chargers', oev_widget_card_tally($shown, false) === '1 vehicle charging, 11.1 kW · 1 plugged in');
+ck('summary counts only included chargers', oev_widget_card_tally($shown, false) === '1 charging, 11.1 kW · 1 plugged in');
 ck('empty selection has a clear summary', oev_widget_card_tally(array(), false) === 'No chargers selected');
 ck('stale summary ignores old numbers', oev_widget_card_tally($shown, true) === 'No recent data');
 
@@ -89,12 +89,12 @@ ck('the OpenEVSE title links to the MU Manager home page in slash form', oev_wid
 ck('the title link does not carry the widget key', strpos(oev_widget_title_html('https://home.hasslers.net/openevse/'), '?') === false && strpos(oev_widget_title_html('https://home.hasslers.net/openevse/'), 'k=') === false && strpos(oev_widget_title_html('https://home.hasslers.net/openevse/'), 'should-not-appear') === false);
 
 ck('widget view does not put the key in the HTML', strpos($html0, 'should-not-appear') === false && strpos($html0, 'secret') === false);
-ck('charging card shows kW, plugged shows a plug, idle a dash, stale a question mark', strpos($html0, '<span class="num">11.1</span><span class="unit">kW</span>') !== false && strpos($html0, 'aria-label="3R, charging 11.1 kW"') !== false && strpos($html0, 'class="st s3"') === false && strpos($html0, 'class="st s2"') !== false && strpos($html0, '>Not Charging</span>') !== false && strpos($html0, 'aria-label="3F, Not Charging, connected"') !== false && strpos($html0, 'viewBox="0 0 24 24"') !== false && strpos($html0, 'class="st s1"') !== false && strpos($html0, '>Ready</span>') !== false && strpos($html0, 'aria-label="120v, Ready"') !== false && strpos($html0, 'class="st s254"') !== false && strpos($html0, '>Sleeping</span>') !== false && strpos($html0, 'aria-label="2F, no recent data"') !== false && strpos($html0, 'class="slidebox card stale"') !== false);
-ck('kW and A sit in a unit line under the number, and each charger is its own slidebox card', strpos($html0, '<span class="num">11.1</span><span class="unit">kW</span>') !== false && substr_count($html0, 'class="slidebox card ') === 6);
+ck('charging card shows kW, plugged shows a plug, idle a dash, stale a question mark', strpos($html0, '<span class="chgrow">') !== false && strpos($html0, '<span class="num">11.1</span><span class="unit">kW</span>') !== false && strpos($html0, 'title="EV Connected"') !== false && strpos($html0, 'aria-label="3R, charging 11.1 kW, connected"') !== false && strpos($html0, 'class="st s3"') === false && strpos($html0, 'class="st s2"') !== false && strpos($html0, '>Not Charging</span>') !== false && strpos($html0, 'aria-label="3F, Not Charging, connected"') !== false && strpos($html0, 'viewBox="0 0 24 24"') !== false && strpos($html0, 'class="st s1"') !== false && strpos($html0, '>Ready</span>') !== false && strpos($html0, 'aria-label="120v, Ready"') !== false && strpos($html0, 'class="st s254"') !== false && strpos($html0, '>Sleeping</span>') !== false && strpos($html0, 'aria-label="2F, no recent data"') !== false && strpos($html0, 'class="slidebox card stale"') !== false);
+ck('kW and A sit in a unit line under the number, and each charger is its own slidebox card', strpos($html0, '<span class="chg"><span class="num">11.1</span><span class="unit">kW</span></span>') !== false && substr_count($html0, 'class="slidebox card ') === 6);
 ck('updated time is on the widget', strpos($html0, '4:15 PM') !== false);
 $optsA = $opts0; $optsA['metric'] = 'amps';
 $htmlA = oev_widget_card_html($cdata, $optsA, '');
-ck('amps option shows amps instead of kW for charging', strpos($htmlA, 'aria-label="3R, charging 46.3 A"') !== false && strpos($htmlA, 'aria-label="3R, charging 11.1 kW"') === false && strpos($htmlA, '>A</span>') !== false);
+ck('amps option shows amps instead of kW for charging', strpos($htmlA, 'aria-label="3R, charging 46.3 A, connected"') !== false && strpos($htmlA, 'aria-label="3R, charging 11.1 kW"') === false && strpos($htmlA, '>A</span>') !== false && strpos($htmlA, '<span class="unit">A</span>') !== false);
 $optsC = $opts0; $optsC['cap'] = 2; $optsC['cols'] = 2; $optsC['rows'] = 1; $optsC['panel'] = true; $optsC['cfg'] = true;
 $htmlC = oev_widget_card_html($cdata, $optsC, 'abc');
 ck('size cap note is in the options panel and the summary', strpos($htmlC, 'left off so the cards stay readable') !== false && strpos($htmlC, 'showing 2 of 6 selected') !== false);
@@ -132,7 +132,7 @@ ck('updated time sits upper left in the header, the title is centered, and the t
 $css0 = oev_widget_card_css();
 ck('html disables text autosizing', strpos($css0, 'text-size-adjust: 100%') !== false);
 ck('the HTML root also sets the webkit text-size-adjust some webviews still need', strpos($html0, '<html lang="en" style="-webkit-text-size-adjust:100%">') !== false);
-ck('widget type is sized in container-tied vw units, not em a webview can inflate', strpos($css0, '.size-4x2 .name { font-size: ' . oev_widget_vu(20, 12, 3.0) . '; }') !== false && strpos($css0, '.size-4x2 .strow { font-size: ' . oev_widget_vu(20, 12, 2.65) . '; }') !== false && strpos($css0, '.size-4x2 .val { font-size: ' . oev_widget_vu(20, 12, 5.6) . '; }') !== false && strpos($css0, '.size-4x2 .oev-foot, .size-4x2 .foot { font-size: ' . oev_widget_vu(20, 12, 4.4) . '; }') !== false && strpos($css0, 'font-size: 2.4em') === false && strpos($css0, 'font-size: 4.4em') === false);
+ck('widget type is sized in container-tied vw units, not em a webview can inflate', strpos($css0, '.size-4x2 .name { font-size: ' . oev_widget_vu(20, 12, 3.0) . '; }') !== false && strpos($css0, '.size-4x2 .strow { font-size: ' . oev_widget_vu(20, 12, 2.65) . '; }') !== false && strpos($css0, '.size-4x2 .val { font-size: ' . oev_widget_vu(20, 12, 5.0) . '; }') !== false && strpos($css0, 'font-size: 0.40em') !== false && strpos($css0, '.size-4x2 .oev-foot, .size-4x2 .foot { font-size: ' . oev_widget_vu(20, 12, 4.4) . '; }') !== false && strpos($css0, 'font-size: 2.4em') === false && strpos($css0, 'font-size: 4.4em') === false);
 ck('the name band can wrap two full lines and does not shrink under the value', preg_match('/\.name \{[^}]*max-height: 2\.86em;[^}]*flex: 0 0 auto;/s', $css0) === 1);
 ck('card column widths are scoped to the card grid, not the container size class', strpos($css0, '.cards.cols-3 .slot { width: 33.33%; }') !== false && strpos($css0, '.cards.cols-4 .slot { width: 25%; }') !== false);
 ck('the OpenEVSE title link keeps the existing colors and has no underline', preg_match('/\.header h1 a \{[^}]*color: inherit;[^}]*text-decoration: none;/s', $css0) === 1);
@@ -202,7 +202,7 @@ ck('fresh heartbeat: three units, none unknown', !$j['stale'] && count($j['units
 ck('Bay 1 charging 11.1 kW', $j['u']['u1']['display'] === '11.1' && $j['u']['u1']['label'] === 'Fixture: Bay 1' && $j['u']['u1']['name'] === 'Fixture: Bay 1');
 ck('120 V unit uses the logger level: 12 A = 1.4 kW', $j['u']['u2']['display'] === '1.4');
 ck('Bay 3 plugged in', $j['u']['u3']['status'] === 'plugged');
-ck('summary line', $j['summary'] === "2 vehicles charging, 12.6 kW \u{00B7} 1 plugged in");
+ck('summary line', $j['summary'] === "2 charging, 12.6 kW \u{00B7} 1 plugged in");
 foreach (array('192.0.2', 'fixtureuser', 'fixture-secret-pw', 'evseurl', 'password', explode('.', $key)[1], 'token', 'secret') as $bad) ck("nothing private in the answer: no '$bad'", stripos($b, $bad) === false);
 ck('only widget fields at the top', array_keys($j) === array('ok', 'stale', 'age_s', 'updated', 'time', 'charging', 'plugged_idle', 'unknown', 'kw', 'summary', 'units', 'u'));
 ck('only widget fields per unit', array_keys($j['units'][0]) === array('id', 'name', 'label', 'status', 'display', 'amps', 'kw', 'plugged', 'pill', 'pill_cls'));
@@ -249,7 +249,7 @@ ck('card size cap and per-charger filter: only first selected is shown, summary 
 // u1=1 only is one selected, cap 1, no omitted note. Now cap with all selected:
 list($c, , $b) = $get('/widget/card.php?k=' . $key . '&opts=0&u1=1&u2=1&u3=1&cols=1&rows=1');
 ck('card 1x1 with three selected shows only the first and notes it in the summary', $c === 200 && strpos($b, 'Bay 1') !== false && strpos($b, 'Bay 2') === false && strpos($b, 'Bay 3') === false && strpos($b, 'showing 1 of 3 selected') !== false);
-ck('card 1x1 summary counts only the included charger (one charging, no Bay 2 kW)', strpos($b, '1 vehicle charging, 11.1 kW') !== false && strpos($b, '12.6') === false);
+ck('card 1x1 summary counts only the included charger (one charging, no Bay 2 kW)', strpos($b, '1 charging, 11.1 kW') !== false && strpos($b, '12.6') === false);
 
 list($c, , $b) = $get('/widget/card.php?k=' . $key . '&opts=0&cols=4&rows=2');
 ck('live 4x2 with three fixture units uses two card columns inside the 4x2 container', $c === 200 && strpos($b, 'class="frame size-4x2 cols-4 rows-2"') !== false && strpos($b, 'class="cards cols-2 rows-2"') !== false && substr_count($b, 'class="slot') === 4 && substr_count($b, 'class="slidebox card ') === 3 && substr_count($b, 'class="slot empty"') === 1);
