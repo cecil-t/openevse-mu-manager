@@ -439,6 +439,10 @@ body {
 	color: #000;
 	text-shadow: 1px 1px #c4c4c4;
 }
+.header h1 a {
+	color: inherit;
+	text-decoration: none;
+}
 .header .sub {
 	padding-left: 0;
 	font-weight: bold;
@@ -713,6 +717,14 @@ function oev_widget_card_plug(){
 	return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2v5M15 2v5"/><path d="M6 7h12v4a6 6 0 0 1-12 0z" fill="currentColor"/><path d="M12 17v2a3 3 0 0 0 3 3h3"/></svg>';
 }
 
+// the OpenEVSE title, optionally a plain link to the MU Manager home page (slash form, no widget key)
+function oev_widget_title_html($home){
+	$t = 'Open<span>EVSE</span>';
+	$home = is_string($home) ? $home : '';
+	if ($home !== '') $t = '<a href="' . h($home) . '">' . $t . '</a>';
+	return '<h1>' . $t . '</h1>';
+}
+
 function oev_widget_card_html($data, $opts, $k = ''){
 	list($shown, $chosen, $omitted) = oev_widget_card_pick($data['units'], $opts);
 	$stale = !empty($data['stale']);
@@ -723,6 +735,7 @@ function oev_widget_card_html($data, $opts, $k = ''){
 	if ($sub === '') $sub = $site;
 	$cols = (int)$opts['cols']; $rows = (int)$opts['rows']; $cap = (int)$opts['cap'];
 	$card_cols = oev_widget_card_grid_cols($shown, $cols, $rows);
+	$home = function_exists('oev_site_url') ? oev_site_url() : '';
 	$when = ($opts['time'] && !empty($data['updated'])) ? (string)$data['updated'] : '';
 	$class = ($opts['panel'] ? 'configure' : 'widget') . (!empty($opts['compact']) ? ' compact' : '');
 
@@ -734,7 +747,7 @@ function oev_widget_card_html($data, $opts, $k = ''){
 		if ($when !== '') $out .= '<p class="when">' . h($when) . '</p>' . "\n";
 		else $out .= '<span class="when" aria-hidden="true"></span>' . "\n";
 		if ($opts['title']) {
-			$out .= '<div class="header">' . "\n" . '<h1>Open<span>EVSE</span></h1>' . "\n"
+			$out .= '<div class="header">' . "\n" . oev_widget_title_html($home) . "\n"
 				. '<p class="sub">' . h($sub) . '</p>' . "\n" . '</div>' . "\n";
 		} else $out .= '<span class="header" aria-hidden="true"></span>' . "\n";
 		$out .= '<span class="corner" aria-hidden="true"></span>' . "\n";
