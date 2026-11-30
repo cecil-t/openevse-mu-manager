@@ -1006,7 +1006,8 @@ function oev_widget_cards_data($data, $opts){
 		$st = (string)($u['status'] ?? '');
 		$c = array('id' => (int)$u['id'], 'name' => oev_widget_card_display_name($u, $opts), 'status' => $st,
 			'pill' => (string)($u['pill'] ?? ''), 'pill_cls' => ((string)($u['pill'] ?? '') !== '') ? oev_widget_pill_cls((string)($u['pill_cls'] ?? '')) : '',
-			'plugged' => !empty($u['plugged']), 'num' => '', 'unit' => '');
+			'plugged' => !empty($u['plugged']), 'num' => '', 'unit' => '',
+			'link' => 'unit.php?unitid=' . (int)$u['id']);   // the unit details page, relative to the site (the app opens it on a card tap)
 		if ($st === 'charging') {
 			if ($opts['metric'] === 'amps') { $c['num'] = sprintf('%.1f', (float)$u['amps']); $c['unit'] = 'A'; }
 			else { $c['num'] = sprintf('%.1f', (float)$u['kw']); $c['unit'] = 'kW'; }
