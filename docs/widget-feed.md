@@ -43,13 +43,14 @@ sets no cookie, never redirects, and answers `403` with the same message for a m
 
 ```json
 {"ok":true,"stale":false,"age_s":3,"updated":"5:15 PM","time":1795900000,"charging":1,"plugged_idle":1,"unknown":0,"kw":11.1,
- "summary":"1 charging, 11.1 kW \u00b7 1 plugged in",
+ "summary":"1 charging, 11.1 kW \u00b7 2 plugged in",
  "units":[{"id":1,"name":"Site: Unit 1","label":"Unit 1","status":"charging","display":"11.1","amps":46.3,"kw":11.1,"plugged":true}],
  "u":{"u1":{"id":1,"name":"Site: Unit 1","label":"Unit 1","status":"charging","display":"11.1","amps":46.3,"kw":11.1,"plugged":true}}}
 ```
 
 - `units` is the list, by name. `u` is the same units keyed `u<id>`, so a widget can pick one by its id.
 - `status` is `charging` (1 A or more), `plugged` (plugged in, not charging), `idle`, or `unknown`.
+- In `summary`, "N plugged in" counts every connected vehicle, including the charging ones (`plugged_idle` stays the count of plugged-in, not charging).
 - `display` is ready to show: kW with one decimal, a plug symbol, a dash, or `?`.
 - `pill` and `pill_cls` are the dashboard status label and colour class (the card uses these for every state except charging, where the kW or amps stay visible, with a plug when a vehicle is connected).
 - kW is amps times the volts MU Manager already uses for that unit (the one voltage rule in `volts_lib.php`).

@@ -197,7 +197,8 @@ function oev_widget_build($units, $hb, $ustate){
 	if (!$fresh || ($un && $un === count($units))) $sum = 'No recent data';
 	else {
 		$sum = $ch === 0 ? 'No vehicles charging' : ($ch . ' charging, ' . sprintf('%.1f', $kw) . ' kW');
-		if ($pl) $sum .= " \u{00B7} " . $pl . ' plugged in';
+		$pin = 0; foreach ($list as $x) if ($x['status'] !== 'unknown' && !empty($x['plugged'])) $pin++;   // all connected, charging too
+		if ($pin) $sum .= " \u{00B7} " . $pin . ' plugged in';
 		if ($un) $sum .= " \u{00B7} " . $un . ' unknown';
 	}
 	return array('ok' => true, 'stale' => !$fresh, 'age_s' => (is_array($hb) && !empty($hb['time'])) ? max(0, $now - (int)$hb['time']) : null,
@@ -351,8 +352,8 @@ function oev_widget_card_tally($shown, $stale){
 	$ch = 0; $pl = 0; $un = 0; $kw = 0.0;
 	foreach ($shown as $u) {
 		if (($u['status'] ?? '') === 'charging') { $ch++; $kw += (float)$u['kw']; }
-		elseif (($u['status'] ?? '') === 'plugged') $pl++;
 		elseif (($u['status'] ?? '') === 'unknown') $un++;
+		if (($u['status'] ?? '') !== 'unknown' && !empty($u['plugged'])) $pl++;   // plugged in = every connected vehicle, charging or not
 	}
 	$sum = $ch === 0 ? 'No vehicles charging' : ($ch . ' charging, ' . sprintf('%.1f', $kw) . ' kW');
 	if ($pl) $sum .= ' · ' . $pl . ' plugged in';
