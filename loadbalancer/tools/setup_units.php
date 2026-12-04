@@ -5,6 +5,8 @@
  * Each unit gets its own login u<id> and topic openevse/u<id>. Logins are made
  * (once) in ../secrets/mqtt_users.json; nothing secret is printed. Only MQTT
  * settings are changed (2.x keeps its divert feed fields as they were).
+ * v5 units use mqtts to MQTT_HOST:MQTT_TLS_PORT when both are set in .env;
+ * otherwise they use plain mqtt to the broker IP argument and MQTT_PORT.
  ******************************************************************************/
 $LB = dirname(__DIR__);
 require $LB . '/tools/common.php';
@@ -22,8 +24,9 @@ foreach ($ids as $id) {
 	if (!$c['ok']) { echo "u$id {$u['name']}: config read failed ({$c['code']}), skipped\n"; continue; }
 	$ver = (string)$c['json']['version'];
 	if ((int)ltrim($ver, 'vV') >= 4 || isset($c['json']['max_current_soft'])) {   // v4/v5 JSON API
-		$r = evse_http($u, 'POST', 'config', ['mqtt_enabled'=>true, 'mqtt_protocol'=>'mqtt', 'mqtt_server'=>$broker, 'mqtt_port'=>$port,
-			'mqtt_topic'=>$topic, 'mqtt_user'=>$user, 'mqtt_pass'=>$users[$user], 'mqtt_retained'=>false]);
+		$f = lb_v5_mqtt_on_fields($LB, $user, $topic, $users[$user], $broker, $port);
+		if ($f === false) { echo "u$id {$u['name']}: broker address not found in loadbalancer/.env, skipped\n"; continue; }
+		$r = evse_http($u, 'POST', 'config', $f); unset($f);
 		$ok = $r['ok'];
 		echo "u$id {$u['name']} v$ver: " . ($ok ? 'saved' : "FAILED ({$r['code']})") . "\n";
 	} else {   // WiFi 2.x: POST /savemqtt (its reply echoes the password: never printed)

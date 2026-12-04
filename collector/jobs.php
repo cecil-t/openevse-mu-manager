@@ -27,8 +27,8 @@ function emon_server($v5){ $u = oev_site_url(); if ($u === '') return ''; $u .= 
 
 function jlog($m){ @file_put_contents(SESS_DIR . '/jobs.log', date('Y-m-d H:i:s') . ' ' . $m . "\n", FILE_APPEND | LOCK_EX); }
 function jdb(){ static $d = null; if (!$d) $d = oev_cfg_db_open(array(PDO::ATTR_TIMEOUT => 10, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC)); return $d; }
-function broker_port(){ foreach (@file(OEV_LB . '/.env', FILE_IGNORE_NEW_LINES) ?: array() as $l) if (preg_match('/^MQTT_PORT=(\d+)/', $l, $m)) return (int)$m[1]; return 1883; }   // MQTT_PORT in .env, default 1883
-function broker_ip(){ foreach (@file(OEV_LB . '/.env', FILE_IGNORE_NEW_LINES) ?: array() as $l) if (preg_match('/^MQTT_BIND=(\S+)/', $l, $m)) return $m[1]; return ''; }
+function broker_port(){ return lb_broker_port(OEV_LB); }   // MQTT_PORT in .env, default 1883 (LAN / compose; not the unit-facing TLS port)
+function broker_ip(){ return lb_broker_ip(OEV_LB); }
 function finish($id, $ok, $msg){ jdb()->prepare("UPDATE jobs SET status = ?, msg = ?, done_at = ? WHERE id = ?")->execute(array($ok ? 'done' : 'failed', $msg, time(), $id)); jlog("job $id " . ($ok ? 'done' : 'FAILED') . ": $msg"); }
 
 function is_v5($c){ return evse_config_is_v5($c); }   // version 4+, or max_current_soft (local/dev builds)
@@ -76,14 +76,18 @@ function job_mqtt($u, $on){
 	$id = (int)$u['id']; $user = "u$id"; $topic = "openevse/u$id";
 	$users = lb_users_load(OEV_LB);
 	if ($on && empty($users[$user])) return array(false, 'No MQTT login yet (made on the next run).');
-	$broker = broker_ip(); if (!filter_var($broker, FILTER_VALIDATE_IP)) return array(false, 'Broker address not found in loadbalancer/.env.');
 	$r = evse_http($u, 'GET', 'config'); if (!$r['ok']) return array(false, "Could not read the unit's settings (HTTP {$r['code']}).");
 	$c = $r['json'];
 	if (is_v5($c)) {
-		$f = $on ? array('mqtt_enabled' => true, 'mqtt_protocol' => 'mqtt', 'mqtt_server' => $broker, 'mqtt_port' => broker_port(), 'mqtt_topic' => $topic, 'mqtt_user' => $user, 'mqtt_pass' => $users[$user], 'mqtt_retained' => false)
-			: array('mqtt_enabled' => false);
+		if ($on) {
+			$f = lb_v5_mqtt_on_fields(OEV_LB, $user, $topic, $users[$user]);
+			if ($f === false) return array(false, 'Broker address not found in loadbalancer/.env.');
+		} else {
+			$f = array('mqtt_enabled' => false);
+		}
 		$w = evse_http($u, 'POST', 'config', $f); $ok = $w['ok'] && $w['code'] == 200; $code = $w['code']; unset($w, $f);
 	} else {
+		$broker = broker_ip(); if (!filter_var($broker, FILTER_VALIDATE_IP)) return array(false, 'Broker address not found in loadbalancer/.env.');
 		$f = array('enable' => $on ? 'true' : 'false', 'server' => $on ? $broker : (string)($c['mqtt_server'] ?? $broker), 'port' => broker_port(), 'topic' => $on ? $topic : (string)($c['mqtt_topic'] ?? $topic),
 			'user' => $on ? $user : (string)($c['mqtt_user'] ?? $user), 'pass' => $users[$user] ?? '', 'solar' => (string)($c['mqtt_solar'] ?? ''), 'grid_ie' => (string)($c['mqtt_grid_ie'] ?? ''));
 		list($ok, $code) = evse_post_2x($u, 'savemqtt', $f); unset($f);
