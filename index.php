@@ -20,6 +20,12 @@ include __DIR__ . '/_head.php';
 ?>
 <script>/* full reload every 5 min (sessions, schedules, lifetime); the load balancer's data updates in place every 5 s */
 setInterval(function(){ if (!document.hidden) location.href = './<?=$wq?><?=($_GET['ws'] ?? '') === '0' ? ($wq ? '&' : '?') . 'ws=0' : ''?>'; }, 300000);</script>
+<?php if (oev_is_admin()) {   // settings check (drift_lib.php): admins only (they can act; the Unit List is admin-only). From the collector's drift_state.json, no unit calls.
+	require_once __DIR__ . '/drift_lib.php';
+	$dst = oev_drift_state_load(); $dfl = array();
+	foreach (oev_db()->query('SELECT id, name FROM evses WHERE enabled ORDER BY id')->fetchAll(PDO::FETCH_ASSOC) as $r) { $de = $dst['units'][(int)$r['id']] ?? null; if (is_array($de) && !empty($de['keys']) && (int)($de['seen'] ?? 0) >= OEV_DRIFT_CONFIRM) $dfl[] = h($r['name']); }
+	if ($dfl) echo '<div class="drift-flag" role="status">&#9888; ' . (count($dfl) === 1 ? 'One unit\'s settings don\'t' : count($dfl) . ' units\' settings don\'t') . ' match MU Manager: ' . implode(', ', $dfl) . '. <a href="unitlist.php">Review them on the Unit List</a></div>' . "\n";
+} ?>
 <div class="slidebox" style="text-align:left;" id="unit">
 <style>
 /* unit list: one block per unit, always exactly two lines.
