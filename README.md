@@ -69,6 +69,15 @@ The site works at any web address: the server's root (`https://evse.example.com/
 any depth (`https://example.com/openevse/` or `https://example.com/a/b/openevse/`). All links are
 relative, and the cookies and the home-screen app use the folder the site is in.
 
+## Recommended charger firmware
+
+For ESP32 chargers, use [v5.1.5-seqid8](https://github.com/cecil-t/openevse_esp32_firmware/releases/tag/v5.1.5-seqid8),
+a build of the stable OpenEVSE WiFi firmware 5.1.5 with a few fixes that MU Manager and its load balancer rely on:
+reliable RAPI sequence ids, the charging current and pilot re-sent every time they are set, and the target re-applied
+after the charger's controller restarts. It runs with encrypted MQTT (MQTTS) and HTTPS Emoncms.
+Keep each charger's own web address on plain `http://`: on this firmware an HTTPS web server together with MQTTS runs out of memory.
+Install it from the charger's firmware update page. The release page has the notes and the checksum.
+
 ## Folder layout
 
 ```
