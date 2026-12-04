@@ -766,7 +766,7 @@ function sess_poll_one($db, $unit, $why = ''){
 	$d = evse_detect($unit);
 	$api = $d['api'] == 'offline' ? (($us && $us['api']) ? $us['api'] : 'rapi') : $d['api'];
 	if ($us && $us['api'] && $d['api'] != 'offline' && $us['api'] != $d['api']) slog('info', "{$unit['name']}: API changed {$us['api']} -> {$d['api']} ({$d['version']})");
-	$r = ($d['api'] == 'offline') ? array('ok'=>false, 'api'=>$api, 'error'=>'offline (HTTP ' . $d['code'] . ')', 'http_fail'=>true)
+	$r = ($d['api'] == 'offline') ? array('ok'=>false, 'api'=>$api, 'error'=>(!empty($d['issue']) ? $d['error'] : 'offline (HTTP ' . $d['code'] . ')'), 'http_fail'=>true)   // a redirect / TLS failure says what happened and what to do
 		: sess_read_unit($unit, $api, array('us'=>$us, 'config'=>$d['config']));
 	if (!$r['ok'] && !isset($r['http_fail'])) $r['http_fail'] = (strpos((string)$r['error'], 'status:') === 0);
 	$r['src'] = 'poll';

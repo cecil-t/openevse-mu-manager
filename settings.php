@@ -12,6 +12,7 @@ $me = oev_require('admin');
 // Test connection, hostname and its read-back need the unit helpers
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['a'] ?? '', array('unit_test', 'unit_hostname', 'host_read', 'unit_connreset'), true)) { require_once __DIR__ . '/include_v5.php'; require_once __DIR__ . '/collector/session_logic.php'; }
 require_once __DIR__ . '/util_lib.php';   // h(), ago(), oev_sess_ro()
+require_once __DIR__ . '/tls_lib.php';    // https:// units: which certificate file they are trusted by (evse_cert_info)
 $db = oev_db();
 $sec = in_array($_GET['s'] ?? '', array('units', 'groups', 'prefs', 'users', 'link', 'system'), true) ? $_GET['s'] : 'units';
 if ($sec === 'link') { header('Location: settings.php?s=users#links', true, 303); exit; }   // View-only link now under Users
@@ -54,6 +55,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 		$r = evse_http($unit, 'GET', 'config');
 		$V = function($x){ return oev_v($x); };   // values from the unit / the form, in black
 		$out = function($ok, $html, $hw = null){ echo json_encode(array('ok' => $ok, 'html' => $html, 'msg' => html_entity_decode(strip_tags($html), ENT_QUOTES, 'UTF-8'), 'hw' => $hw)); exit; };
+		// a redirect is never followed: the unit says where it moved; the address is changed here, by hand
+		if (($r['issue'] ?? '') === 'redirect') $out(false, 'This charger redirected to ' . ($r['location'] !== '' ? $V($r['location']) : 'another address') . '. Change the Address above to that and test again (MU Manager does not follow redirects).');
+		if (($r['issue'] ?? '') === 'tls') $out(false, $V($r['error']) . ' MU Manager always checks the certificate; there is no way to skip the check.');
 		if ($r['code'] == 401) $out(false, 'Reached the unit, but it wants a login: the username or password is missing or wrong.');
 		if ($r['code'] == 0) $out(false, 'Could not reach anything at ' . $V($url) . '. Check the address, and that the unit is on and on the network.');
 		$c = $r['ok'] && is_array($r['json']) ? $r['json'] : null;
@@ -352,6 +356,14 @@ if ($sec === 'units') {
 		<label>Name</label><input type="text" name="name" value="<?=h($u['name'] ?? '')?>" required>
 		<label>Address</label><input type="text" name="url" value="<?=h($u['evseurl'] ?? '')?>" placeholder="192.0.2.120 or openevse-1234.local" autocapitalize="off" autocorrect="off" required>
 		<div class="note">Any way this server can reach the unit: local IP, host name, public address or full URL.</div>
+		<?php if (evse_url_is_https($u['evseurl'] ?? '')) { $ci = evse_cert_info($u['evseurl']); ?>
+		<div class="note"><b>HTTPS:</b> the certificate is always checked. <?php if ($ci['file'] !== null) { ?>Trusting <?=oev_v('private/certs/' . $ci['name'])?><?=$ci['expires'] ? ' (expires ' . oev_v(date('M j, Y', $ci['expires'])) . ($ci['expires'] < time() ? ' <span class="err">expired</span>' : '') . ')' : ''?>.
+		<?php } else { ?>No certificate file for this address, so only certificates from public authorities are accepted. For the unit's own (self-signed) certificate, put it on the server as <?=oev_v('private/certs/' . $ci['want'])?>.<?php } ?>
+		<details style="margin-top:3px"><summary style="cursor:pointer">How to trust a unit's own certificate</summary>
+		Copy the certificate (the PEM text between <code>-----BEGIN CERTIFICATE-----</code> and <code>-----END CERTIFICATE-----</code>) into <?=oev_v('private/certs/' . $ci['want'])?> in the site folder. Get it from the unit's own web page (the browser's certificate details), or, on a computer on the unit's network:<br>
+		<code>openssl s_client -connect <?=h($ci['host'] !== '' ? $ci['host'] : 'ADDRESS')?>:443 &lt;/dev/null | openssl x509 &gt; <?=h($ci['want'])?></code><br>
+		Check that <code>openssl x509 -noout -fingerprint -sha256 -in <?=h($ci['want'])?></code> matches the fingerprint the unit's page shows. The address above must be in the certificate (an IP address needs an IP SAN). Then press Test connection. One shared <code>trust.pem</code> works for several units. Redirects are never followed: if a unit redirects, this page says where, and you change the Address.</details></div>
+		<?php } ?>
 		<div class="row2"><div><label>Unit username</label><input type="text" name="username" value="<?=h($u['username'] ?? '')?>" autocapitalize="off" autocomplete="off"></div>
 		<div><label>Unit password</label><input type="password" name="password" value="" placeholder="<?=!empty($u['password']) ? '(saved)' : '(none)'?>" autocomplete="new-password"></div></div>
 		<div class="note">Only if the unit's web page asks for a login. The password is stored encrypted and never shown. Leave it blank to keep the saved one.</div>
@@ -393,11 +405,14 @@ if ($sec === 'units') {
 		<?php return ob_get_clean();
 	}
 	$HSUG = oev_host_suggest($units);
+	$UISS = array();   // units whose last reading failed because of a redirect or a TLS problem (what the collector recorded)
+	try { $sdb = oev_sess_ro(2); foreach ($sdb->query('SELECT unit_id, last_error FROM unit_state')->fetchAll(PDO::FETCH_ASSOC) as $x) if (preg_match('/^(This charger|Secure \(TLS\))/', (string)$x['last_error'])) $UISS[(int)$x['unit_id']] = (string)$x['last_error']; $sdb = null; } catch (Throwable $e) {}
 	echo '<div class="note" style="margin:2px 0 8px 0"><a href="unitlist.php" style="color:#035a5a;font-weight:bold">Unit List (table / CSV)</a></div>';
 	echo '<div class="note">Changes are used right away by the pages, and by the load balancer within a minute.</div>';
 	foreach ($units as $u) {
 		$id = (int)$u['id'];
-		echo '<details class="card" id="u' . $id . '"' . ((isset($_GET['msg']) && strpos($_SERVER['REQUEST_URI'], "#u$id") !== false) ? ' open' : '') . '><summary>' . h($u['name']) . ' <span>&middot; ' . ($u['enabled'] ? '' : 'disabled &middot; ') . ($u['loadgroupid'] ? oev_v($gname[(int)$u['loadgroupid']] ?? 'group ' . $u['loadgroupid']) : 'no group') . '</span></summary>';
+		echo '<details class="card" id="u' . $id . '"' . ((isset($_GET['msg']) && strpos($_SERVER['REQUEST_URI'], "#u$id") !== false) ? ' open' : '') . '><summary>' . h($u['name']) . ' <span>&middot; ' . ($u['enabled'] ? '' : 'disabled &middot; ') . ($u['loadgroupid'] ? oev_v($gname[(int)$u['loadgroupid']] ?? 'group ' . $u['loadgroupid']) : 'no group') . (isset($UISS[$id]) ? ' &middot; <b class="err">&#9888; needs attention</b>' : '') . '</span></summary>';
+		if (isset($UISS[$id])) echo '<div class="tres bad">&#9888; ' . h($UISS[$id]) . '</div>';
 		echo unit_form($u, $groups, $CS, $emon_names);
 		foreach ($jobs[$id] ?? array() as $j) {
 			$w = $j['status'] === 'queued' || $j['status'] === 'running' ? 'waiting to run (within a minute)' : h($j['msg']);
@@ -640,7 +655,8 @@ if ($sec === 'system') {
 				elseif (!empty($u['connected'])) $line .= ' &middot; plugged in';
 				$tit = $u['srssi'] !== null ? ' title="WiFi ' . (int)$u['srssi'] . ' dBm"' : '';
 				echo '<div class="sys"' . $tit . '><div><b>' . h($nm) . ':</b> '
-					. ($stale ? '<span class="err">' . $line . '</span>' : $line) . '</div></div>';
+					. ($stale ? '<span class="err">' . $line . '</span>' : $line)
+					. ($stale && preg_match('/^(This charger|Secure \(TLS\))/', (string)$u['last_error']) ? '<br><span class="err">' . h($u['last_error']) . '</span>' : '') . '</div></div>';
 			}
 		}
 	} catch (Throwable $e) {

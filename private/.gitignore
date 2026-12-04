@@ -1,1 +1,4 @@
 sess_writers_pause
+certs/*.pem
+certs/*.crt
+certs/*.cer

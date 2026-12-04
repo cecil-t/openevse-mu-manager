@@ -114,7 +114,12 @@ table.stats th.s2,table.stats th.s02{color:#3d5208}
 </style>
 <?php
 $e = evse_status($unit);
-if (!is_array($e)) die('Can\'t connect to ' . (oev_is_admin() ? h($unit['evseurl']) : 'the unit') . ', response code: ' . h($e) . '</div></div></div></body></html>');
+if (!is_array($e)) {
+	// a redirect (never followed) or a TLS problem has its own notice; the redirect's target is shown to admins only
+	$dt = evse_detect($unit);
+	if (!empty($dt['issue'])) die('<div style="margin:10px;padding:6px 9px;background:#fff4d6;border:1px solid #e9c46a;border-radius:6px;color:#6b4b00">&#9888; ' . (oev_is_admin() ? h($dt['error']) : 'This unit\'s address needs to be updated by an admin.') . '</div></div></div></div></body></html>');
+	die('Can\'t connect to ' . (oev_is_admin() ? h($unit['evseurl']) : 'the unit') . ', response code: ' . h($e) . '</div></div></div></body></html>');
+}
 $plugimg = $e['connected'] ? '<img src="media/plug.svg" alt="EV Connected" title="EV Connected" class="plug" /> ' : '';
 // both buttons are on the page; the live update shows the one that fits the current state
 $asl = evse_sleep_class($e['statecode']) == 'asleep';

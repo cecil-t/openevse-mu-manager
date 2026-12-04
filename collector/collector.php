@@ -86,7 +86,7 @@ try {
 		$gens[$k] = (function() { $r = yield from evse_par_get('config'); return $r; })();
 	}
 	foreach (evse_par_run($pu, $gens) as $k => $r) {
-		$info = array('api'=>'offline', 'version'=>'', 'config'=>null, 'code'=>$r['code']);   // same as evse_detect()
+		$info = array('api'=>'offline', 'version'=>'', 'config'=>null, 'code'=>$r['code'], 'error'=>(string)($r['error'] ?? ''), 'issue'=>(string)($r['issue'] ?? ''));   // same as evse_detect()
 		if ($r['ok'] && is_array($r['json'])) {
 			$ver = isset($r['json']['version']) ? (string)$r['json']['version'] : '';
 			$info['version'] = $ver; $info['config'] = $r['json'];

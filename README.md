@@ -94,7 +94,8 @@ Install it from the charger's firmware update page. The release page has the not
   loadbalancer/           docker-compose.yml, env.example, coordinator/ (load balancer code), mosquitto/,
                           secrets/ (MQTT logins, made by setup), run/ (heartbeat + log)
   private/                key/secret.key (encryption key), jobs_root.sh (root task), status/,
-                          firmware/ (normally empty: a temporary place for firmware files during updates)
+                          firmware/ (normally empty: a temporary place for firmware files during updates),
+                          certs/ (public certificate files for units whose Address is https://; see certs/README.md)
   backups/                copies made before changes
   PHPMailer/              email library
 ```

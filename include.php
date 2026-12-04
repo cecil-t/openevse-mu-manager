@@ -139,17 +139,69 @@ function evse_digest_header($url, $user, $pass, $method, $requrl){
 	return 'Authorization: ' . $h;
 }
 
+/*------------------------------------------------------------------------------
+ * HTTPS units (Address starting https://). Rules, all in this block:
+ *  - TLS verification is ALWAYS on (peer + host name, TLS 1.2 or newer). There is no "ignore
+ *    certificate errors" switch, anywhere.
+ *  - Trust comes from public PEM files in private/certs/ (web-blocked by private/.htaccess):
+ *    <host>_<port>.pem (only for a non-default port), then <host>.pem (the unit's own certificate or
+ *    the CA that signed it), then trust.pem (shared: several certificates may be pasted into it).
+ *    No file: only the server's normal public CAs are trusted. The unit's address must be in the
+ *    certificate (an IP address needs an IP SAN).
+ *  - A redirect (3xx) is NEVER followed, for any unit, any method. It fails like a dead unit, and the
+ *    reason (where the unit pointed to) is kept for the UI: "This charger redirected to <Location>.
+ *    Update its address in Settings." The Location is only displayed, never fetched.
+ *  - http:// units are untouched: nothing below changes how they are called.
+ *----------------------------------------------------------------------------*/
+require_once __DIR__ . '/tls_lib.php';   // evse_url_is_https(), evse_tls_extra(), evse_cert_file(): which units are https and which certificate file they trust
+// TLS / redirect options for one request on a handle. Called by evse_curl_auth() for every unit request.
+function evse_curl_tls($ch, $url){
+	curl_setopt($ch, CURLOPT_FOLLOWLOCATION, false);   // never follow a redirect (explicit: do not rely on the default)
+	if (!evse_url_is_https($url)) return;
+	curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
+	curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 2);
+	curl_setopt($ch, CURLOPT_SSLVERSION, CURL_SSLVERSION_TLSv1_2);   // minimum, not exact
+	if (($f = evse_cert_file($url)) !== null) curl_setopt($ch, CURLOPT_CAINFO, $f);   // no file: the system's CA list (a kept handle is tied to the file's fingerprint, see evse_curl_shared)
+	if (defined('CURLOPT_PROTOCOLS_STR')) curl_setopt($ch, CURLOPT_PROTOCOLS_STR, 'http,https');
+}
+// "Location:" the unit answered with on this handle (printable, no markup, at most 200 characters), or ''
+function evse_curl_location($ch){
+	$l = (string)($GLOBALS['__evse_loc'][spl_object_id($ch)] ?? '');
+	return substr(preg_replace('/[^A-Za-z0-9\-._~:\/?#\[\]@!$&\'()*+,;=%]/', '', $l), 0, 200);
+}
+// What went wrong on a finished request, beyond the HTTP code. Returns null, or
+//   array('kind' => 'redirect' | 'tls', 'text' => the notice for the UI / log, 'location' => string)
+// Call before curl_close(). $code = the HTTP code (0 = none).
+function evse_curl_issue($ch, $code, $url = null){
+	$code = (int)$code;
+	if ($code >= 300 && $code < 400 && $code !== 304) {
+		$loc = evse_curl_location($ch);
+		return array('kind' => 'redirect', 'location' => $loc, 'text' => 'This charger redirected to ' . ($loc !== '' ? $loc : 'another address') . '. Update its address in Settings.');
+	}
+	$no = curl_errno($ch);
+	if ($code === 0 && in_array($no, array(35, 51, 58, 59, 60, 64, 66, 77, 80, 82, 83, 90, 91), true)) {
+		$why = trim(preg_replace('/[^\x20-\x7E]/', '', (string)curl_error($ch)));
+		$why = substr(preg_replace('/\s+\(OpenSSL[^)]*\)/', '', $why), 0, 160);
+		$f = ($url !== null && evse_cert_host($url) !== '') ? 'private/certs/' . evse_cert_host($url) . '.pem' : 'private/certs/';
+		if (in_array($no, array(35, 64, 66, 80, 82), true)) return array('kind' => 'tls', 'location' => '', 'text' => 'Secure (TLS) connection to this charger failed: ' . $why . '. Check that its address and port really are HTTPS.');
+		return array('kind' => 'tls', 'location' => '', 'text' => "This charger's HTTPS certificate was not trusted: " . $why . '. Put its certificate in ' . $f . ' (Settings > Units explains how).');
+	}
+	return null;
+}
+
 // Set auth + headers on a curl handle for this unit (headers given in $headers, since a
 // Digest unit's Authorization goes in there too). $method / $requrl: the request being sent
 // (default GET / the handle's URL). Also records the reply's WWW-Authenticate for
 // evse_auth_retry(). Without credentials only the headers are set.
 function evse_curl_auth($ch, $url, $user, $pass, $headers = array(), $method = 'GET', $requrl = null){
 	$id = spl_object_id($ch);
-	$GLOBALS['__evse_wa'][$id] = '';
+	$GLOBALS['__evse_wa'][$id] = ''; $GLOBALS['__evse_loc'][$id] = '';
 	curl_setopt($ch, CURLOPT_HEADERFUNCTION, function($h, $line) use ($id){
 		if (stripos($line, 'WWW-Authenticate:') === 0) $GLOBALS['__evse_wa'][$id] = trim(substr($line, 17));
+		elseif (stripos($line, 'Location:') === 0) $GLOBALS['__evse_loc'][$id] = trim(substr($line, 9));
 		return strlen($line);
 	});
+	evse_curl_tls($ch, $url);   // https: verification + trust file; any scheme: no redirect following
 	curl_setopt($ch, CURLOPT_HTTPAUTH, CURLAUTH_BASIC);
 	if ($user == '' || $pass == '') { curl_setopt($ch, CURLOPT_HTTPHEADER, $headers); return false; }
 	if (evse_auth_mode($url) === 'digest') {
@@ -167,8 +219,13 @@ function evse_curl_auth($ch, $url, $user, $pass, $headers = array(), $method = '
 function evse_curl_shared($url){
 	$h = &$GLOBALS['__evse_curl_shared'];
 	if (!is_array($h)) $h = array();
-	if (!isset($h[$url])) $h[$url] = curl_init();
-	return $h[$url];
+	$k = $url;
+	if (evse_url_is_https($url)) {   // https: one handle per unit AND trust file (tls_lib.php evse_cert_sig); an older one for the same unit is dropped (its connection closes)
+		$k = $url . '|' . evse_cert_sig($url);
+		foreach (array_keys($h) as $o) if ($o !== $k && strncmp($o, $url . '|', strlen($url) + 1) === 0) unset($h[$o]);
+	}
+	if (!isset($h[$k])) $h[$k] = curl_init();
+	return $h[$k];
 }
 function evse_curl_is_shared($ch){
 	if (empty($GLOBALS['__evse_curl_shared'])) return false;
@@ -195,6 +252,7 @@ function evse_auth_retry($ch, $url, $code, $user, $pass){
 // in this process and in the temp dir. $why: logged if given. Credentials are untouched.
 function evse_auth_forget($url, $why = ''){
 	unset($GLOBALS['__evse_auth_mode'][$url], $GLOBALS['__evse_digest'][$url], $GLOBALS['__evse_curl_shared'][$url]);
+	foreach (array_keys($GLOBALS['__evse_curl_shared'] ?? array()) as $o) if (strncmp($o, $url . '|', strlen($url) + 1) === 0) unset($GLOBALS['__evse_curl_shared'][$o]);   // https handles (include.php evse_curl_shared)
 	// If a file can't be deleted (e.g. left by another user), overwrite it instead; if even that
 	// fails, this process still goes on with Basic (re-detect) so the self-heal never gets stuck.
 	$af = evse_auth_file($url); $df = evse_digest_file($url);
@@ -325,18 +383,20 @@ function rapi(&$evseconnect, $command){
 	$password = $evseconnect['password'];
 
 	// $body null = GET $rapiurl; else POST $body (form) to $rapiurl
-	$fetch = function($rapiurl, $body = null) use ($url, $username, $password){
+	// $fresh (https:// units only): a write gets its own new connection, so a dead kept-alive one can never make curl resend it
+	$fetch = function($rapiurl, $body = null, $fresh = false) use ($url, $username, $password){
 		// up to 3 sends: Basic -> 401 -> Digest; a stale cached challenge -> 401 -> fresh one
 		$dig_retry = 0; $method = ($body === null) ? 'GET' : 'POST';
 		for ($a = 0; $a < 3; $a++) {
 			$was_digest = (evse_auth_mode($url) === 'digest');
-			$shared = ($username <> '' && $password <> '' && evse_auth_mode($url) === 'digest');
+			$shared = ($username <> '' && $password <> '' && evse_auth_mode($url) === 'digest') || evse_url_is_https($url);   // https: one handle per unit, so its TLS connection is reused
 			$ch = $shared ? evse_curl_shared($url) : curl_init();
 			curl_setopt($ch, CURLOPT_URL, $rapiurl);
 			if ($body === null) { curl_setopt($ch, CURLOPT_HTTPGET, true); $hdrs = array(); }
 			else { curl_setopt($ch, CURLOPT_POST, true); curl_setopt($ch, CURLOPT_POSTFIELDS, $body); $hdrs = array('Content-Type: application/x-www-form-urlencoded'); }
 			curl_setopt($ch, CURLOPT_RETURNTRANSFER, 1);
-			curl_setopt($ch,CURLOPT_CONNECTTIMEOUT, 1);  //Connection timeout to X seconds per call.
+			curl_setopt($ch,CURLOPT_CONNECTTIMEOUT, 1 + evse_tls_extra($url));  //Connection timeout to X seconds per call (https: plus the TLS handshake).
+			if (evse_url_is_https($url)) curl_setopt($ch, CURLOPT_FRESH_CONNECT, $fresh);
 			evse_curl_auth($ch, $url, $username, $password, $hdrs, $method, $rapiurl);   // Basic, or preemptive Digest for 2.9.x (see above)
 			$result = curl_exec($ch);
 			$response = curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
@@ -347,13 +407,13 @@ function rapi(&$evseconnect, $command){
 		return array($result, $response);
 	};
 	// one RAPI line over /r: POST, or the old GET once if the unit rejects POST
-	$send = function($wire) use ($url, $fetch){
+	$send = function($wire, $fresh = false) use ($url, $fetch){
 		if (evse_rapi_use_post($url)) {
-			list($result, $response) = $fetch($url . 'r', evse_rapi_post_body($wire));
+			list($result, $response) = $fetch($url . 'r', evse_rapi_post_body($wire), $fresh);
 			if (!evse_rapi_post_rejected($response)) return array($result, $response);
 			evse_rapi_mark_get_only($url);   // rejected = not carried out; safe to resend as GET
 		}
-		return $fetch($url . evse_rapi_get_path($wire));
+		return $fetch($url . evse_rapi_get_path($wire), null, $fresh);
 	};
 
 	if ( substr($command, 0, 1) != '$' ) {
@@ -386,7 +446,7 @@ function rapi(&$evseconnect, $command){
 		$seq = EVSE_RAPI_SEQ ? evse_rapi_seq_next() : 0;
 		$sent = evse_rapi_with_seq($command, $seq);
 		evse_rapi_stat('sent');
-		list($result, $response) = $send(evse_rapi_wire($sent));
+		list($result, $response) = $send(evse_rapi_wire($sent), !$is_read);
 		if ($response <> 200) { $last = -1; continue; }
 		$rep = evse_rapi_parse_reply($result, $seq);
 		if ($rep === null) {

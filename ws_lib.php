@@ -13,10 +13,21 @@ define('OEV_WS_FAIL_TTL', 3600);        // a failed unit is tried again after an
 
 // socket after a 101 answer, or a short error text
 function oev_ws_open($u, $timeout = 2){
-	$p = parse_url($u['evseurl']); $host = $p['host'] ?? ''; $port = (int)($p['port'] ?? 80);
-	if (($p['scheme'] ?? 'http') !== 'http' || $host === '') return 'not http';
-	$s = @stream_socket_client('tcp://' . $host . ':' . $port, $en, $es, $timeout);
-	if (!$s) return 'connect';
+	$p = parse_url($u['evseurl']); $host = $p['host'] ?? ''; $sc = strtolower($p['scheme'] ?? 'http');
+	if (($sc !== 'http' && $sc !== 'https') || $host === '') return 'not http';
+	$tls = ($sc === 'https'); $port = (int)($p['port'] ?? ($tls ? 443 : 80));
+	if ($tls) {   // wss: TLS is always verified (same trust files as the HTTP calls: include.php "HTTPS units"); no override
+		$ssl = array('verify_peer'=>true, 'verify_peer_name'=>true, 'peer_name'=>trim($host, '[]'), 'allow_self_signed'=>false, 'SNI_enabled'=>true,
+			'crypto_method'=>STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT | (defined('STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT') ? STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT : 0));
+		$ca = function_exists('evse_cert_file') ? evse_cert_file($u['evseurl']) : null; if ($ca !== null) $ssl['cafile'] = $ca;
+		$why = ''; set_error_handler(function($no, $str) use (&$why){ $why .= $str . ' '; return true; });   // PHP reports the TLS reason only as warnings
+		$s = @stream_socket_client('tls://' . (strpos($host, ':') !== false && $host[0] !== '[' ? '[' . $host . ']' : $host) . ':' . $port, $en, $es, $timeout + (defined('EVSE_TLS_EXTRA') ? EVSE_TLS_EXTRA : 3), STREAM_CLIENT_CONNECT, stream_context_create(array('ssl'=>$ssl)));
+		restore_error_handler();
+		if (!$s) return (stripos($why . $es, 'certificate') !== false || stripos($why . $es, 'verif') !== false || stripos($why, 'did not match') !== false) ? 'tls certificate not trusted' : 'tls connect';
+	} else {
+		$s = @stream_socket_client('tcp://' . $host . ':' . $port, $en, $es, $timeout);
+		if (!$s) return 'connect';
+	}
 	stream_set_timeout($s, 3);
 	$hd = "GET /ws HTTP/1.1\r\nHost: $host\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: " . base64_encode(random_bytes(16)) . "\r\nSec-WebSocket-Version: 13\r\n";
 	if ($u['username'] != '' && $u['password'] != '')   // newer firmware wants the login on /ws too

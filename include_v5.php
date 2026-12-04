@@ -64,20 +64,26 @@ function evse_with_param(){
  * ok = 2xx response with valid JSON (or $want_json=false).
  * GETs retry on any failure; writes retry only when the connection failed
  * (code 0), so a write is never sent twice after the unit accepted it.
+ * https:// units: TLS is always verified (include.php, "HTTPS units"). A redirect (3xx) is never
+ * followed: ok=false, 'issue'='redirect', 'location' = where the unit pointed (display only),
+ * 'error' = the notice for the UI. A certificate / handshake failure: 'issue'='tls', 'error' = why.
+ * Neither is retried (they would fail the same way).
  *----------------------------------------------------------------------------*/
 function evse_http($unit, $method, $path, $body = null, $want_json = true, $ctype = 'application/json'){
 	$url = rtrim($unit['evseurl'], '/') . '/' . ltrim($path, '/');
 	$tries = 1 + EVSE_RETRIES;
-	$out = array('ok'=>false, 'code'=>0, 'json'=>null, 'raw'=>'', 'error'=>'');
-	$dig_retry = 0;
+	$out = array('ok'=>false, 'code'=>0, 'json'=>null, 'raw'=>'', 'error'=>'', 'issue'=>'', 'location'=>'');
+	$dig_retry = 0; $tls = evse_url_is_https($unit['evseurl']); $tx = evse_tls_extra($unit['evseurl']);
 	for ($i = 0; $i < $tries; $i++) {
 		if ($i > 0) usleep(250000);
 		$was_digest = (evse_auth_mode($unit['evseurl']) === 'digest');
-		$ch = curl_init($url);
+		// https: one handle per unit (reset between requests, its TLS connection is kept); a write always on a new connection
+		if ($tls) { $ch = evse_curl_shared($unit['evseurl']); curl_reset($ch); curl_setopt($ch, CURLOPT_URL, $url); curl_setopt($ch, CURLOPT_FRESH_CONNECT, $method != 'GET'); }
+		else $ch = curl_init($url);
 		$opts = array(
 			CURLOPT_RETURNTRANSFER => true,
-			CURLOPT_CONNECTTIMEOUT => EVSE_CONNECT_TIMEOUT,
-			CURLOPT_TIMEOUT        => EVSE_TIMEOUT,
+			CURLOPT_CONNECTTIMEOUT => EVSE_CONNECT_TIMEOUT + $tx,
+			CURLOPT_TIMEOUT        => EVSE_TIMEOUT + $tx,
 			CURLOPT_CUSTOMREQUEST  => $method,
 			CURLOPT_HTTPHEADER     => array('Accept: application/json'),
 		);
@@ -91,15 +97,17 @@ function evse_http($unit, $method, $path, $body = null, $want_json = true, $ctyp
 		$raw  = curl_exec($ch);
 		$code = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
 		$err  = curl_error($ch);
+		$iss  = evse_curl_issue($ch, $code, $unit['evseurl']);   // redirect (never followed) / TLS failure
 		// 401: Basic -> Digest, or a stale Digest challenge -> fresh one; resend (not a retry; a 401'd write wasn't carried out)
 		$again = evse_auth_retry($ch, $unit['evseurl'], $code, $unit['username'], $unit['password']) && (!$was_digest || $dig_retry++ < 1);
-		curl_close($ch);
+		if (!$tls) curl_close($ch);
 		if ($again) { $i--; continue; }
 
 		$out['code'] = $code;
 		$out['raw']  = ($raw === false) ? '' : $raw;
 		$out['error'] = $err;
 		$out['json'] = null;
+		if ($iss) { $out['error'] = $iss['text']; $out['issue'] = $iss['kind']; $out['location'] = $iss['location']; $out['raw'] = ''; return $out; }
 		if ($raw !== false && $raw !== '') {
 			$j = json_decode($raw, true);
 			if (json_last_error() === JSON_ERROR_NONE) $out['json'] = $j;
@@ -121,7 +129,7 @@ function evse_post_2x($u, $path, $fields){
 	$url = rtrim($u['evseurl'], '/') . '/' . $path; $code = 0; $resp = '';
 	for ($a = 0; $a < 3; $a++) {
 		$ch = curl_init($url);
-		curl_setopt_array($ch, array(CURLOPT_RETURNTRANSFER => 1, CURLOPT_CONNECTTIMEOUT => 3, CURLOPT_TIMEOUT => 8, CURLOPT_POST => 1, CURLOPT_POSTFIELDS => http_build_query($fields)));
+		curl_setopt_array($ch, array(CURLOPT_RETURNTRANSFER => 1, CURLOPT_CONNECTTIMEOUT => 3 + evse_tls_extra($u['evseurl']), CURLOPT_TIMEOUT => 8 + evse_tls_extra($u['evseurl']), CURLOPT_POST => 1, CURLOPT_POSTFIELDS => http_build_query($fields)));
 		evse_curl_auth($ch, $u['evseurl'], $u['username'], $u['password'], array('Content-Type: application/x-www-form-urlencoded'), 'POST', $url);
 		$resp = curl_exec($ch); $code = curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
 		$again = ($a < 2) && evse_auth_retry($ch, $u['evseurl'], $code, $u['username'], $u['password']);
@@ -145,7 +153,7 @@ function evse_detect($unit, $refresh = false){
 	$key = $unit['evseurl'];
 	if (!$refresh && isset($cache[$key])) return $cache[$key];
 	$r = evse_http($unit, 'GET', 'config');
-	$info = array('api'=>'offline', 'version'=>'', 'config'=>null, 'code'=>$r['code']);
+	$info = array('api'=>'offline', 'version'=>'', 'config'=>null, 'code'=>$r['code'], 'error'=>(string)($r['error'] ?? ''), 'issue'=>(string)($r['issue'] ?? ''));   // error / issue: a redirect or TLS failure ('' otherwise)
 	if ($r['ok'] && is_array($r['json'])) {
 		$ver = isset($r['json']['version']) ? (string)$r['json']['version'] : '';
 		$info['version'] = $ver;
@@ -858,7 +866,9 @@ function evse_last_session($unit, $open = false){
 function evse_par_handle($unit, $req){
 	$auth = ($unit['username'] != '' && $unit['password'] != '');
 	// Digest (2.9.x) units: one reused handle per unit (see include.php); all options set every time
-	$ch = ($auth && evse_auth_mode($unit['evseurl']) === 'digest') ? evse_curl_shared($unit['evseurl']) : curl_init();
+	$tls = evse_url_is_https($unit['evseurl']); $tx = evse_tls_extra($unit['evseurl']);   // https: one reused handle per unit too, and room for the TLS handshake
+	$ch = (($auth && evse_auth_mode($unit['evseurl']) === 'digest') || $tls) ? evse_curl_shared($unit['evseurl']) : curl_init();
+	if ($tls) curl_setopt($ch, CURLOPT_FRESH_CONNECT, false);   // (reads only: writes never go through here)
 	if ($req['type'] == 'rapi') {
 		$cmd = evse_rapi_with_seq($req['cmd'], $req['seq'] ?? 0);   // sequence id: see include.php
 		evse_rapi_stat('sent');
@@ -866,26 +876,26 @@ function evse_par_handle($unit, $req){
 		if (!empty($req['get'])) {   // this unit rejected POST /r: old GET (see include.php)
 			$u = $unit['evseurl'] . evse_rapi_get_path($wire); $hdrs = array(); $m = 'GET';
 			curl_setopt_array($ch, array(CURLOPT_URL => $u, CURLOPT_HTTPGET => true,
-				CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => 1, CURLOPT_TIMEOUT => 5));
+				CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => 1 + $tx, CURLOPT_TIMEOUT => 5 + $tx));
 		} else {
 			$u = $unit['evseurl'] . 'r'; $hdrs = array('Content-Type: application/x-www-form-urlencoded'); $m = 'POST';
 			curl_setopt_array($ch, array(CURLOPT_URL => $u, CURLOPT_POST => true, CURLOPT_POSTFIELDS => evse_rapi_post_body($wire),
-				CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => 1, CURLOPT_TIMEOUT => 5));
+				CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => 1 + $tx, CURLOPT_TIMEOUT => 5 + $tx));
 		}
 		evse_curl_auth($ch, $unit['evseurl'], $unit['username'], $unit['password'], $hdrs, $m, $u);
 		return $ch;
 	} else {
 		$u = rtrim($unit['evseurl'], '/') . '/' . ltrim($req['path'], '/'); $hdrs = array('Accept: application/json');
 		curl_setopt_array($ch, array(CURLOPT_URL => $u, CURLOPT_HTTPGET => true,
-			CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => EVSE_CONNECT_TIMEOUT,
-			CURLOPT_TIMEOUT => EVSE_TIMEOUT));
+			CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => EVSE_CONNECT_TIMEOUT + $tx,
+			CURLOPT_TIMEOUT => EVSE_TIMEOUT + $tx));
 	}
 	evse_curl_auth($ch, $unit['evseurl'], $unit['username'], $unit['password'], $hdrs, 'GET', $u);   // Basic / preemptive Digest (include.php); headers either way
 	return $ch;
 }
 
 // Reply in the same shape as rapi() (string, 'Error' or -1) / evse_http() (array).
-function evse_par_result($req, $raw, $code){
+function evse_par_result($req, $raw, $code, $iss = null){
 	if ($req['type'] == 'rapi') {
 		if ($code != 200 || !is_string($raw)) return -1;
 		// same checks as rapi(): our sequence id, checksum, and the command's reply shape
@@ -895,7 +905,8 @@ function evse_par_result($req, $raw, $code){
 		if (!evse_rapi_shape_ok($req['cmd'], $rep['payload'])) { evse_rapi_stat('rejected'); return -1; }
 		return $rep['payload'];
 	}
-	$out = array('ok'=>false, 'code'=>(int)$code, 'json'=>null);
+	$out = array('ok'=>false, 'code'=>(int)$code, 'json'=>null, 'error'=>'', 'issue'=>'', 'location'=>'');
+	if ($iss) { $out['error'] = $iss['text']; $out['issue'] = $iss['kind']; $out['location'] = $iss['location']; return $out; }   // redirect (not followed) / TLS failure
 	if (is_string($raw) && $raw !== '') { $j = json_decode($raw, true); if (json_last_error() === JSON_ERROR_NONE) $out['json'] = $j; }
 	$out['ok'] = ($code >= 200 && $code < 300 && $out['json'] !== null);
 	return $out;
@@ -926,9 +937,11 @@ function evse_par_run($units, $gens){
 			$st = curl_multi_exec($mh, $running);
 			if ($running && curl_multi_select($mh, 0.5) == -1) usleep(10000);
 		} while ($running && $st == CURLM_OK);
+		while (curl_multi_info_read($mh)) {}   // hands each finished handle its error number / text (curl_errno / curl_error), needed for TLS failures
 		foreach ($hs as $k => $ch) {
 			$raw = curl_multi_getcontent($ch);
 			$code = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+			$iss = evse_curl_issue($ch, $code, $units[$k]['evseurl']);   // redirect (never followed) / TLS failure, kept for the UI
 			curl_multi_remove_handle($mh, $ch);
 			// 401: Basic -> Digest (2.9.x), or a stale cached Digest challenge -> fresh one; send the same request
 			// again next round (at most 2 resends per step: Basic -> Digest -> refreshed Digest)
@@ -939,7 +952,7 @@ function evse_par_run($units, $gens){
 			if ($reqs[$k]['type'] == 'rapi' && empty($reqs[$k]['get']) && evse_rapi_post_rejected($code)) { evse_rapi_mark_get_only($units[$k]['evseurl']); $ready[$k] = microtime(true); continue; }
 			$authre[$k] = 0;
 			$g = $gens[$k];
-			$g->send(evse_par_result($reqs[$k], $raw, $code));
+			$g->send(evse_par_result($reqs[$k], $raw, $code, $iss));
 			if ($g->valid()) $ready[$k] = microtime(true) + (($g->current()['delay'] ?? 0) / 1e6);
 			else { unset($ready[$k]); $out[$k] = $g->getReturn(); }
 		}
@@ -952,7 +965,7 @@ function evse_par_run($units, $gens){
 function evse_par_get($path){   // evse_http GET: up to 1+EVSE_RETRIES tries, 250 ms apart, no retry on 4xx
 	for ($i = 0; $i < 1 + EVSE_RETRIES; $i++) {
 		$r = (yield array('type'=>'http', 'path'=>$path, 'delay'=>($i > 0 ? 250000 : 0)));
-		if ($r['ok'] || ($r['code'] >= 400 && $r['code'] < 500)) return $r;
+		if ($r['ok'] || ($r['code'] >= 400 && $r['code'] < 500) || !empty($r['issue'])) return $r;   // a redirect or a TLS failure would only repeat
 	}
 	return $r;
 }
@@ -974,7 +987,7 @@ function evse_par_gt($key = ''){ return yield from evse_par_rapi('$GT', 'evse_gt
 // One unit's summary, same result as evse_summary().
 function evse_par_summary_gen($unit){
 	$r = yield from evse_par_get('config');
-	$info = array('api'=>'offline', 'version'=>'', 'config'=>null, 'code'=>$r['code']);
+	$info = array('api'=>'offline', 'version'=>'', 'config'=>null, 'code'=>$r['code'], 'error'=>(string)($r['error'] ?? ''), 'issue'=>(string)($r['issue'] ?? ''));
 	if ($r['ok'] && is_array($r['json'])) {
 		$ver = isset($r['json']['version']) ? (string)$r['json']['version'] : '';
 		$info['version'] = $ver; $info['config'] = $r['json'];
@@ -1000,7 +1013,7 @@ function evse_par_summary_gen($unit){
 		return $st;
 	}
 	$e = array('api' => $info['api']);
-	if ($info['api'] == 'offline') { $e['state'] = 'Connection Error'; $e['statecode'] = -1; $e['lifetimeKWH'] = 0; $e['connected'] = 0; return $e; }
+	if ($info['api'] == 'offline') { $e['state'] = 'Connection Error'; $e['statecode'] = -1; $e['lifetimeKWH'] = 0; $e['connected'] = 0; if ($info['issue'] !== '') $e['notice'] = $info['error']; return $e; }
 
 	$gs = yield from evse_par_gs($unit['evseurl']);
 	if ($gs === null) evse_logger_state($unit, $e);   // unconfirmed: logger's last state or a dash, never a guess

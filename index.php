@@ -203,6 +203,7 @@ foreach ($sec[1] as $k) {
 				if ($connected) echo '<span class="ex">' . $connected . '</span>';
 				if ($power !== '') echo '<span class="ex kw"><i>' . $power . '</i></span>';
 			}
+			if (!empty($e['notice'])) echo '<span class="ex"><small style="background-color:#ffa" title="' . h(oev_is_admin() ? $e['notice'] : "This unit's address or certificate needs attention (an admin can fix it in Settings > Units)") . '">' . (strpos($e['notice'], 'redirected') !== false ? 'address moved' : 'certificate') . '</small></span>';   // a redirect (never followed) or a TLS failure
 			if (!empty($e['clock_off'])) echo '<span class="ex"><small style="background-color:#ffa" title="Unit clock is ' . h(evse_offset_text($e['clock_offset'])) . ' from server time">clock off</small></span>';
 		?><?=($e['statecode'] != -1) ? idx_session($e, $sess[(int)$unit['id']] ?? array()) : ''?></dd>
 	</div>
