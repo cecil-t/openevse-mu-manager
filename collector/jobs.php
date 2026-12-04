@@ -7,8 +7,10 @@
  *                             new, touch secrets/reload.flag (the root script then
  *                             rebuilds Mosquitto's password file and reloads it)
  *   php jobs.php --run        carry out the queued jobs on the units
- * Kinds: emon (arg none|internal|external), mqtt_on, mqtt_off.
- * Only Emoncms or MQTT settings on the unit are written. Nothing secret is printed or logged.
+ * Kinds: emon (arg none|internal|external), mqtt_on, mqtt_off, restore (resolve settings, restore.php; arg = the
+ * confirmed choices as JSON). For restore only what drift_lib.php found different is touched: "Update the unit" writes
+ * the unit (setup wizard, hostname, time zone, Emoncms, MQTT); "Update our records" changes only MU Manager's own
+ * records and never writes to the unit. Nothing secret is printed or logged.
  ******************************************************************************/
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 define('SESS_DIR', __DIR__);
@@ -21,6 +23,7 @@ require OEV_SITE . '/include_v5.php';
 require OEV_SITE . '/sessions_lib.php';
 require_once OEV_SITE . '/settings_lib.php';            // oev_site_url()
 require_once OEV_LB . '/tools/users_lib.php';           // lb_users_load(), lb_users_save()
+require_once OEV_SITE . '/drift_lib.php';               // restore: what differs (oev_drift_check / oev_drift_plan)
 // The units' Emoncms server = this site's emoncms/ folder (Settings > Preferences > Site web address).
 // v5 checks certificates (https); 2.8.2 gets it without a scheme and sends plain HTTP (its HTTPS pins a SHA1 fingerprint).
 function emon_server($v5){ $u = oev_site_url(); if ($u === '') return ''; $u .= 'emoncms'; return $v5 ? $u : preg_replace('#^https?://#', '', $u); }
@@ -97,6 +100,73 @@ function job_mqtt($u, $on){
 	return array(true, $on ? "MQTT turned on: the unit reports to the load balancer as $user." : 'MQTT turned off on the unit.');
 }
 
+// Resolve settings (restore.php): read the unit again now and act only on what still differs AND was listed in $arg
+// (JSON {"unit":[item keys],"records":[item keys]} from the confirmed choices; empty = put everything back on the unit,
+// the original Restore). The unit's CURRENT value is used for every record, never a value from the web request.
+//  "Update the unit": plain fields (setup wizard, hostname, time zone) in one POST; Emoncms through job_emon (a new key: the unit
+//    shows only a placeholder for the old one, so it can't be re-sent or checked); MQTT through job_mqtt (the saved login).
+//  "Update our records": only MU Manager's own records change (evses.hostname, emon_mode / emon_ext_server / emon_ext_node,
+//    emon_nodes.node, the learned MQTT flag in collector/drift_state.json). Nothing is sent to the unit for these.
+function job_restore($u, $arg = ''){
+	$r = evse_http($u, 'GET', 'config'); if (!$r['ok'] || !is_array($r['json'])) return array(false, "Could not read the unit's settings (HTTP {$r['code']}). Nothing was changed.");
+	$c = $r['json']; if (!is_v5($c)) return array(false, 'Restore works on WiFi v4/v5 units only. Nothing was changed.');
+	$id = (int)$u['id'];
+	$row = jdb()->prepare('SELECT id, name, loadgroupid, emon_mode, emon_ext_server, emon_ext_node FROM evses WHERE id = ?'); $row->execute(array($id)); $row = $row->fetch();
+	if ($row) $u = array_merge($u, $row);
+	$ctx = oev_drift_ctx(array($id => $u + array('id' => $id)), sess_db()->query('SELECT unit_id, node FROM emon_nodes WHERE key_hash IS NOT NULL')->fetchAll(PDO::FETCH_KEY_PAIR));
+	$d = oev_drift_check($u, $c, $ctx);
+	if (!$d['items']) return array(true, 'Nothing to change: the unit already matches MU Manager.');
+	$a = json_decode((string)$arg, true); $choices = array(); $skipped = array();
+	if (is_array($a)) {
+		$listed = array();
+		foreach ((array)($a['unit'] ?? array()) as $k) { $choices[(string)$k] = 'unit'; $listed[(string)$k] = 1; }
+		foreach ((array)($a['records'] ?? array()) as $k) { $choices[(string)$k] = 'records'; $listed[(string)$k] = 1; }
+		$keep = array(); foreach ($d['items'] as $it) { if (isset($listed[$it['key']])) $keep[] = $it; else $skipped[] = $it['label']; }   // new since the page was shown: not touched
+		$d['items'] = $keep;
+		if (!$d['items']) return array(false, 'The differences changed since the page was shown, so nothing was done. Open it again. Now differs: ' . implode(', ', array_unique($skipped)) . '.');
+	}
+	$res = oev_drift_resolve($d, $choices);
+	$done = array(); $bad = array(); $rec = array();
+	// ---- Update our records ----
+	foreach ($res['records'] as $it) {
+		try {
+			$k = $it['key'];
+			if ($k === 'hostname') {
+				$h = (string)($c['hostname'] ?? ''); if (!oev_drift_host_ok($h)) { $bad[] = 'hostname: the unit\'s hostname is not valid'; continue; }
+				oev_drift_set_host($id, $h); $rec[] = 'hostname ' . $h;
+			} elseif ($k === 'emon' && $it['fix'] === 'emon') {   // unit has Emoncms off: record it as off (what Settings > Units "Off" does)
+				$w = oev_drift_cfg_rw(); $w->prepare("UPDATE evses SET emon_mode = 'none' WHERE id = ?")->execute(array($id)); $w = null;
+				sess_db()->prepare('UPDATE emon_nodes SET key_hash = NULL WHERE unit_id = ?')->execute(array($id)); $rec[] = 'Emoncms off';
+			} elseif ($k === 'emon_server') {   // external mode only
+				$v = trim((string)($c['emoncms_server'] ?? '')); if ($v === '') { $bad[] = 'Emoncms server: blank on the unit'; continue; }
+				$w = oev_drift_cfg_rw(); $w->prepare('UPDATE evses SET emon_ext_server = ? WHERE id = ?')->execute(array($v, $id)); $w = null; $rec[] = 'Emoncms server';
+			} elseif ($k === 'emon_node') {
+				$n = trim((string)($c['emoncms_node'] ?? '')); if (!preg_match('/^[A-Za-z0-9_.-]{1,32}$/', $n)) { $bad[] = 'Emoncms node: not a valid node name'; continue; }
+				if (($u['emon_mode'] ?: 'internal') === 'internal') {
+					$sdb = sess_db(); $held = $sdb->prepare('SELECT unit_id FROM emon_nodes WHERE node = ?'); $held->execute(array($n)); $held = $held->fetchColumn();
+					if ($held !== false && (int)$held !== $id) { $bad[] = "Emoncms node $n: unit $held already has it"; continue; }
+					$sdb->prepare('UPDATE emon_nodes SET node = ? WHERE unit_id = ?')->execute(array($n, $id));
+				} else { $w = oev_drift_cfg_rw(); $w->prepare('UPDATE evses SET emon_ext_node = ? WHERE id = ?')->execute(array($n, $id)); $w = null; }
+				$rec[] = "Emoncms node $n";
+			} elseif ($k === 'mqtt') {   // not in a load group: stop expecting MQTT
+				$st = oev_drift_state_load(); if (isset($st['units'][$id]['base'])) { $st['units'][$id]['base']['mqtt'] = 0; oev_drift_state_save($st); } $rec[] = 'MQTT not expected';
+			} else $bad[] = $it['label'] . ': not kept as a record';
+		} catch (Throwable $e) { $bad[] = $it['label'] . ': ' . $e->getMessage(); }
+	}
+	// ---- Update the unit ----
+	$p = oev_drift_plan($u, array('items' => $res['unit']));
+	if ($p['post']) {
+		$w = evse_http($u, 'POST', 'config', $p['post'], false); $ok = $w['code'] >= 200 && $w['code'] < 300; unset($w);
+		$nm = array('wizard_passed' => 'setup wizard', 'hostname' => 'hostname', 'time_zone' => 'time zone');
+		$what = implode(', ', array_map(function($k) use ($nm){ return $nm[$k] ?? $k; }, array_keys($p['post'])));
+		if ($ok) $done[] = $what . (isset($p['post']['hostname']) ? ' (the hostname takes effect at the next WiFi restart)' : ''); else $bad[] = "$what not accepted";
+	}
+	if ($p['emon'] !== null) { list($ok, $m) = job_emon($u, $p['emon']); if ($ok) $done[] = 'Emoncms (new key)'; else $bad[] = 'Emoncms: ' . $m; }
+	if ($p['mqtt']) { list($ok, $m) = job_mqtt($u, true); if ($ok) $done[] = 'MQTT'; else $bad[] = 'MQTT: ' . $m; }
+	if ($p['manual']) $bad[] = 'set by hand on the unit: ' . implode(', ', $p['manual']);
+	return array(!$bad, ($done ? 'Updated the unit: ' . implode('; ', $done) . '. ' : '') . ($rec ? 'Updated our records: ' . implode('; ', $rec) . '. ' : '') . (!$done && !$rec ? 'Nothing was changed. ' : '') . ($bad ? 'Not done: ' . implode('; ', $bad) . '.' : ''));
+}
+
 $db = jdb();
 $mode = $argv[1] ?? '--run';
 $q = $db->query("SELECT * FROM jobs WHERE status = 'queued' ORDER BY id")->fetchAll();
@@ -116,6 +186,7 @@ foreach ($q as $j) {
 		if ($j['kind'] === 'emon') list($ok, $msg) = job_emon($u, (string)$j['arg']);
 		elseif ($j['kind'] === 'mqtt_on') list($ok, $msg) = job_mqtt($u, true);
 		elseif ($j['kind'] === 'mqtt_off') list($ok, $msg) = job_mqtt($u, false);
+		elseif ($j['kind'] === 'restore') list($ok, $msg) = job_restore($u, (string)$j['arg']);
 		else { $ok = false; $msg = 'Unknown job.'; }
 		if (function_exists('evse_home_slow_clear')) evse_home_slow_clear($u);
 		finish($j['id'], $ok, $msg);

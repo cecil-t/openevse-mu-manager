@@ -187,6 +187,10 @@ $clkhl = $cs ? ($cs['clock_fail'] && $e['clock_offset'] !== null && abs($e['cloc
 	setTimeout(function(){ m.style.opacity = '0'; setTimeout(function(){ m.style.display = 'none'; }, 600); }, 3000);
 })();
 </script><?php } ?>
+<?php if (oev_is_admin() && is_array($bl)) {   // settings check (drift_lib.php): only when the unit's own settings differ from what MU Manager set
+	require_once __DIR__ . '/drift_lib.php'; $dft = oev_drift_check($unit, $bl, oev_drift_ctx($units));
+	if ($dft['items']) echo '<div class="drift-flag" role="status">&#9888; ' . ($dft['factory'] ? 'This unit looks like it lost its settings' : 'This unit\'s settings differ from MU Manager') . ': ' . h(oev_drift_labels($dft)) . '. <a href="restore.php?unitid=' . $unitid . '">Review and resolve</a></div>';
+} ?>
 <div class="ustats"><table class="stats"><colgroup><col class="cn"><col></colgroup>
 	<tr id="r_head" class="r_head"><th class="s<?=h($e['statecode'])?>">Name</th><th class="s<?=h($e['statecode'])?>">Value</th></tr>
 	<?php $st_txt = ($lv && !empty($lv['paused'])) ? 'Paused' : $e['state']; $st_ttl = ($lv && !empty($lv['paused'])) ? $lv['pill_title'] : ($e['state_title'] ?? ''); ?>

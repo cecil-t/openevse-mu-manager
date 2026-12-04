@@ -239,3 +239,27 @@ img.plug{
 		/* horizontal inset stays --oev-inset-x (do not widen to 12px) */
 	}
 }
+/* Restore settings (restore.php) and the "settings differ" flags (Unit List, unit page) */
+.rs{background:#fff;border-radius:8px;padding-top:10px;padding-bottom:12px;font:16px/1.4 Arial,sans-serif;color:#000;text-align:left}
+.rs h2{margin:0 0 8px 0;font-size:20px;color:#035a5a}
+.rs h3{margin:14px 0 4px 0;font-size:17px;color:#035a5a}
+.rs a{color:#035a5a}
+.rs .rs-wrap{overflow-x:auto}
+.rs table{border-collapse:collapse;width:100%;font-size:15px}
+.rs th,.rs td{border:1px solid #ddd;padding:4px 6px;text-align:left;vertical-align:top}
+.rs th{background:#f2f2f2;color:#222}
+.rs td.rs-have{color:#8a3b00;font-weight:bold}
+.rs small{color:#555}
+.rs .rs-ok{color:#1e6b1e;font-weight:bold}
+.rs .rs-bad{color:#a11}
+.rs .rs-msg{margin:6px 0;padding:6px 9px;background:#eef6f6;border:1px solid #b9dcdc;border-radius:6px}
+.rs .rs-notes,.rs .rs-jobs{margin:8px 0;padding-left:20px;color:#333}
+.rs .rs-btn{padding:8px 16px;border:0;border-radius:5px;background:#00706f;color:#fff;font:bold 16px Arial,sans-serif;cursor:pointer}
+.rs .rs-btn:hover{background:#035a5a}
+.rs .rs-foot{margin:10px 0 0 0;color:#555}
+.rs .rs-opt{display:block;margin:0 0 6px 0}
+.rs .rs-only{margin:0}
+.rs .rs-back{margin-left:12px}
+.rs .rs-nobtn{margin:0 0 6px 0}
+.drift-flag{margin:8px 0;padding:6px 9px;background:#fff4d6;border:1px solid #e9c46a;border-radius:6px;color:#6b4b00;text-align:left;font-size:15px}
+.drift-flag a{color:#6b4b00;font-weight:bold}

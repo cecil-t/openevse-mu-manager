@@ -119,12 +119,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 		$r = evse_http($u, 'GET', 'config');
 		if (!$r['ok'] || !is_array($r['json'])) $done(false, "Couldn't read the unit's settings (" . oev_v($r['code'] ? 'HTTP ' . $r['code'] : 'no answer') . '). Nothing was changed.');
 		$c = $r['json']; $v5 = evse_config_is_v5($c); $old = (string)($c['hostname'] ?? '');
-		if ($old === $want) $done(true, 'The unit already has the hostname ' . oev_v($want) . '. Nothing was changed.');
+		require_once __DIR__ . '/drift_lib.php';   // the hostname MU Manager has on record for this unit (the settings check compares against it)
+		if ($old === $want) { if ($v5) oev_drift_set_host($id, $want, $db); $done(true, 'The unit already has the hostname ' . oev_v($want) . '. Nothing was changed.'); }
 		$w = evse_http($u, 'POST', 'config', array('hostname' => $want), false);
 		if (!$v5 && !($w['code'] >= 200 && $w['code'] < 300)) $w = evse_http($u, 'POST', 'saveadvanced?hostname=' . rawurlencode($want), null, false);   // older 2.x
 		if (!($w['code'] >= 200 && $w['code'] < 300)) $done(false, 'The unit did not accept the hostname (' . oev_v($w['code'] ? 'HTTP ' . $w['code'] : 'no answer') . '). Nothing was changed.');
 		$r = evse_http($u, 'GET', 'config'); $saved = ($r['ok'] && is_array($r['json'])) ? (string)($r['json']['hostname'] ?? '') : '';
 		if ($saved !== $want) { $hlog("$old -> $want: saved value reads back as '$saved'"); $done(false, 'The unit answered, but its hostname now reads ' . oev_v($saved !== '' ? $saved : 'nothing') . ', not ' . oev_v($want) . '. Its WiFi was not restarted.'); }
+		if ($v5) oev_drift_set_host($id, $want, $db);   // saved and read back: this is now the record
 		// v5 keeps manual overrides only in the WiFi module's memory: a restart would drop one, so don't restart then
 		if ($v5 && evse_override_active($u)) { $hlog("$old -> $want saved; WiFi NOT restarted (manual override active)"); $done(true, 'Hostname saved on the unit: ' . oev_v($want) . '. It takes effect the next time the unit restarts. Its WiFi was <b>not</b> restarted now, because a manual override is active on the unit and the restart would clear it.'); }
 		$hlog("$old -> $want saved; restarting the WiFi module only");

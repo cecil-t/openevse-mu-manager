@@ -114,6 +114,33 @@ try {
 			slog('error', "{$unit['name']}: " . $e->getMessage());
 		}
 	}
+	// settings check ("lost its settings", drift_lib.php): units read this run, from the /config read above (no
+	// extra calls; units that didn't answer are skipped: that is "not answering", not lost settings).
+	// Last good values and what differs: collector/drift_state.json (no secrets). Emails: notifier.php.
+	try {
+		require_once SESS_WEB . '/drift_lib.php';
+		$dctx = null;
+		foreach ($plan as $k => $why) {
+			$unit = $units[$k]; $dt = evse_detect($unit);
+			if (!is_array($dt['config'] ?? null)) continue;
+			if ($dctx === null) $dctx = oev_drift_ctx($units, $push_units);
+			$uid = (int)$unit['id']; $was = (array)($dctx['state']['units'][$uid]['keys'] ?? array());
+			$de = oev_drift_record($unit, $dt['config'], $dctx, time());
+			$dctx['state'] = oev_drift_state_load();
+			if (!$de) continue;
+			$now_d = (bool)$de['keys'];
+			if ($now_d && (!$was || $de['keys'] != $was)) {
+				slog('warn', "{$unit['name']}: settings differ from MU Manager: {$de['labels']}" . (!empty($de['factory']) ? ' (looks like a factory reset)' : ''));
+				if (!$was) { sess_begin($db); sess_event($db, $unit, null, null, time(), 'config', 'settings differ from MU Manager: ' . $de['labels'], null, null, null, 'settings check'); sess_commit($db); }
+			} elseif (!$now_d && $was) {
+				slog('info', "{$unit['name']}: settings match MU Manager again");
+				sess_begin($db); sess_event($db, $unit, null, null, time(), 'config', 'settings match MU Manager again', null, null, null, 'settings check'); sess_commit($db);
+			}
+		}
+	} catch (Throwable $e) {
+		if ($db->inTransaction()) sess_rollback($db);
+		slog('error', 'settings check: ' . $e->getMessage());
+	}
 	// unit clocks: checked every 10 min per unit, synced when 1 s or more off (clock_logic.php)
 	require_once SESS_DIR . '/clock_logic.php';
 	clk_cols($db);

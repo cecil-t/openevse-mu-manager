@@ -8,7 +8,9 @@
  *               unit for longer than the heartbeat setting; load balancer down;
  *               the back-end checks in sys_lib.php (MQTT broker, MQTT listener,
  *               load balancer, collector, units' readings, stuck jobs) after 2 runs
- *               in a row. "OK again" is sent when it clears.
+ *               in a row. "OK again" is sent when it clears. A unit's own settings no longer
+ *               match MU Manager (drift_lib.php, seen on 2 checks in a row; not sent from
+ *               midnight to 7 AM, held until then if it still differs).
  *  - reboots:   a unit restarted (from the collector's reboot events)
  *  - sessions:  Session summary: once per plug-in, after unplug (kWh and time)
  *  - stops:     Charging stopped: once per plug-in, the first real stop while still
@@ -121,6 +123,25 @@ foreach ($units as $id => $u) {
 	elseif (!$down && $wasd) { if ($on && !$first) notify('errors', $id, 'quiet_ok', nm($id) . ': back online', nm($id) . ' is reporting again.'); }
 	$st['quiet'][$id] = $down ? 1 : 0;
 }
+/* ---- errors: a unit's own settings differ from MU Manager (lost settings; collector/drift_state.json, drift_lib.php) ---- */
+$dst = @json_decode((string)@file_get_contents(SESS_DIR . '/drift_state.json'), true);
+$dinit = !isset($st['drift']);   // first run with this check: record only
+if ((int)date('G', $now) >= 7 && is_array($dst)) foreach ($units as $id => $u) {   // nothing from midnight to 7 AM
+	if (!$u['enabled']) continue;
+	$de = $dst['units'][$id] ?? null;
+	$is = is_array($de) && !empty($de['keys']) && (int)($de['seen'] ?? 0) >= 2;
+	$was = !empty($st['drift'][$id]);
+	if ($is && !$was) {
+		if ($on && !$first && !$dinit) notify('errors', $id, 'drift', nm($id) . ': settings lost or changed', nm($id) . "'s own settings no longer match what MU Manager set: " . (string)$de['labels'] . '.'
+			. (!empty($de['factory']) ? "\nIt looks like the unit went back to its factory settings." : '') . "\nThis can happen after a factory reset, a firmware problem, or a change made on the unit's own web page."
+			. "\n\nReview the differences and choose which side is right (update the unit, or update MU Manager's records): " . oev_site_url() . 'restore.php?unitid=' . (int)$id);
+		$st['drift'][$id] = 1;
+	} elseif ($was && (!is_array($de) || empty($de['keys']))) {
+		if ($on && !$first && !$dinit) notify('errors', $id, 'drift_ok', nm($id) . ': settings match again', nm($id) . "'s settings match MU Manager again.");
+		$st['drift'][$id] = 0;
+	} elseif (!isset($st['drift'][$id])) $st['drift'][$id] = 0;
+}
+if ($dinit && !isset($st['drift'])) $st['drift'] = array();
 /* ---- errors: our own system (sys_lib.php; same lines as Settings > System status) ---- */
 $checks = oev_sys_checks(true);
 foreach ($checks as $k => $c) {
