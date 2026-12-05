@@ -13,7 +13,7 @@
  * Read only: nothing is sent to a unit except the handshake and pongs. Ends after
  * OEV_WS_SECONDS; the page opens the next one. Off switch: OEV_WS_ENABLED in ws_lib.php.
  ******************************************************************************/
-define('OEV_WS_SECONDS', 25);
+define('OEV_WS_SECONDS', 25);   // https units: OEV_WS_SECONDS_TLS (ws_lib.php)
 define('OEV_HWS_MAX_UNITS', 40);   // units per stream
 require_once __DIR__ . '/auth_lib.php'; oev_require('public', true);   // login gate (auth_lib.php)
 include __DIR__ . '/include_v5.php';
@@ -31,7 +31,9 @@ $slot = null;
 for ($i = 0; $i < OEV_WS_SLOTS && !$slot; $i++) { $f = fopen(oev_cache_dir() . '/ws_slot_' . $i . '.lock', 'c'); if ($f && flock($f, LOCK_EX | LOCK_NB)) $slot = $f; elseif ($f) fclose($f); }
 if (!$slot) { http_response_code(503); exit; }
 
-@set_time_limit(OEV_WS_SECONDS + 30); ignore_user_abort(false);
+$feed = array(); foreach ($ids as $id) $feed[$id] = $units[$id];
+$secs = oev_ws_seconds($feed, OEV_WS_SECONDS);
+@set_time_limit($secs + 30); ignore_user_abort(false);
 header('Content-Type: text/event-stream'); header('X-Accel-Buffering: no');
 while (ob_get_level()) ob_end_flush();
 // output_buffering is 4096 on this NAS: pad every event so it goes out at once (as ws_bridge.php)
@@ -45,9 +47,8 @@ function hws_view($j){   // same fields and formatting as ws_bridge.php wsb_view
 	return $o;
 }
 hws_send('hello', json_encode(array('slot'=>true)));
-$feed = array(); foreach ($ids as $id) $feed[$id] = $units[$id];
 // one shared connection per unit (ws_lib.php oev_hub_run), the same one the unit pages use
-oev_hub_run($feed, OEV_WS_SECONDS, function($id, $ev, $d){
+oev_hub_run($feed, $secs, function($id, $ev, $d){
 	if ($ev == 'connected') hws_send('connected', json_encode(array('id'=>$id)));   // the page shows the blue ring now
 	elseif ($ev == 'u') { $v = hws_view($d); if ($v) { $v['id'] = $id; hws_send('u', json_encode($v)); } }
 	elseif ($ev == 'fail') hws_send('fail', json_encode(array('id'=>$id, 'why'=>$d)));

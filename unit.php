@@ -7,49 +7,7 @@ $with  = evse_with_param();
 $wq    = $with ? '?with=' . implode(',', $with) : '';
 $units = evse_units($with);
 $unitid = isset($_GET['unitid']) ? $_GET['unitid'] : '';
-$OEV_WIDE = 1; include __DIR__ . '/_head.php';
-if (!ctype_digit((string)$unitid) || !isset($units[(int)$unitid]) || filter_var($units[(int)$unitid]['evseurl'], FILTER_VALIDATE_URL) === false) {
-	die('missing or invalid unitid</div></body></html>');
-}
-$unitid = (int)$unitid;
-$unit = $units[$unitid];
-$self = 'unit.php?unitid=' . $unitid . ($with ? '&with=' . implode(',', $with) : '');
-include_once __DIR__ . '/include_lb.php';
-// load balancer state for the 5 s live update (all units, including monitored units outside a group); null if it isn't running
-$lbhb = oev_filter_hb(evse_lb_heartbeat()); $lbu = null;
-if (is_array($lbhb)) { $all = (array)($lbhb['monitor'] ?? array()); foreach ((array)$lbhb['groups'] as $g) foreach ((array)$g['units'] as $x) $all[] = $x; foreach ($all as $x) if ((int)$x['id'] === $unitid) $lbu = $x; }
-$lbca = is_array($lbu) ? evse_lb_checkin_age($lbu) : null;
-// fresh heartbeat only: idle LB pause shows as Paused on first paint (raw unit state stays Sleeping)
-$lv = (is_array($lbhb) && !empty($lbhb['fresh']) && is_array($lbu)) ? evse_lb_view($lbu) : null;
-
-// small POST button
-// $small: true = text link, 'chip' = compact button floated right in a table cell
-function btn($action, $label, $extra = array(), $confirm = '', $small = false, $title = ''){
-	global $unitid, $with;
-	if (!oev_can_control()) return '';   // view-only users and public links: no buttons
-	$o = '<form class="inl" method="post" action="action.php"' . ($confirm ? ' onsubmit="return askForm(this, ' . h(json_encode($confirm)) . ')"' : '') . '>';
-	$o .= '<input type="hidden" name="unitid" value="' . $unitid . '"><input type="hidden" name="with" value="' . h(implode(',', $with)) . '">';
-	$o .= '<input type="hidden" name="action" value="' . h($action) . '">' . oev_csrf_field();
-	foreach ($extra as $k => $v) $o .= '<input type="hidden" name="' . h($k) . '" value="' . h($v) . '">';
-	if ($small === 'chip') return $o . '<button type="submit" class="chip"' . ($title !== '' ? ' title="' . h($title) . '"' : '') . '>' . h($label) . '</button></form>';
-	if ($small) return $o . '<button type="submit" style="background:none;border:none;padding:0;cursor:pointer;text-decoration:underline;font-size:smaller;">' . h($label) . '</button></form> ';
-	return $o . '<button type="submit"><a><span>' . h($label) . '</span></a></button></form> ';
-}
-?>
-<script>var liveOK = false, loadedAt = Date.now();
-// full reload every 60 s, or every 5 min while the live update (below) is working; never while a popup is open
-function autoRefresh(){ var open = [].some.call(document.querySelectorAll('.slidecontainer'), function(x){ return x.style.display == 'block'; }); if (open || (liveOK && Date.now() - loadedAt < 300000)) setTimeout(autoRefresh, 10000); else location.href = <?=json_encode($self)?>; } setTimeout(autoRefresh, 60000);</script>
-<div class="slidebox pgcard" id="ucard"><?php /* the page's card: the same rounded .slidebox as index.php (style.css); the popups below stay outside it */ ?>
-<div style="text-align:center;">
-	<form method="get" id="unit">
-	Select Unit:
-	<select name="unitid" onchange="document.forms['unit'].submit();">
-	<?php foreach ($units as $u) { ?>
-		<option value="<?=(int)$u['id']?>" <?= $u['id'] == $unitid ? 'selected' : '' ?>><?=h($u['name'])?></option>
-	<?php } ?>
-	</select><?php if ($with) { ?><input type="hidden" name="with" value="<?=h(implode(',', $with))?>"><?php } ?><?php if (($_GET['ws'] ?? '') === '0') { ?><input type="hidden" name="ws" value="0"><?php } ?>
-	<a href="javascript:void(0);" id="b_speak" title="Speak status" aria-label="Speak status" style="text-decoration:none;font-size:20px;vertical-align:middle;margin-left:4px;">&#128266;</a></form>
-<style>
+$OEV_HEAD_STYLE = <<<'CSS'
 form#unit{white-space:nowrap}
 table.stats td.nw{white-space:nowrap}
 table.stats td:first-child{white-space:nowrap}
@@ -111,8 +69,60 @@ table.stats td.vfade{transition:background-color 1.2s ease-out}
 table.stats td.vfade.vchg{background-color:#fff8d1;transition:none}
 /* Connected (s2) header is light lime (style.css gradient #9C0->#CF6, unchanged): text = home-page s2 pill text (index.php/index_wide.php .st.s2 color:#3d5208); other states keep white */
 table.stats th.s2,table.stats th.s02{color:#3d5208}
-</style>
+/* Wake / Sleep chip holders: inline, like the text around them (the live update shows one, hides the other) */
+div.chipw{display:inline}
+CSS;   // this page's own CSS, printed in <head> by _head.php
+$OEV_WIDE = 1; include __DIR__ . '/_head.php';
+if (!ctype_digit((string)$unitid) || !isset($units[(int)$unitid]) || filter_var($units[(int)$unitid]['evseurl'], FILTER_VALIDATE_URL) === false) {
+	die('missing or invalid unitid</div></body></html>');
+}
+$unitid = (int)$unitid;
+$unit = $units[$unitid];
+$self = 'unit.php?unitid=' . $unitid . ($with ? '&with=' . implode(',', $with) : '');
+include_once __DIR__ . '/include_lb.php';
+// load balancer state for the 5 s live update (all units, including monitored units outside a group); null if it isn't running
+$lbhb = oev_filter_hb(evse_lb_heartbeat()); $lbu = null;
+if (is_array($lbhb)) { $all = (array)($lbhb['monitor'] ?? array()); foreach ((array)$lbhb['groups'] as $g) foreach ((array)$g['units'] as $x) $all[] = $x; foreach ($all as $x) if ((int)$x['id'] === $unitid) $lbu = $x; }
+$lbca = is_array($lbu) ? evse_lb_checkin_age($lbu) : null;
+// fresh heartbeat only: idle LB pause shows as Paused on first paint (raw unit state stays Sleeping)
+$lv = (is_array($lbhb) && !empty($lbhb['fresh']) && is_array($lbu)) ? evse_lb_view($lbu) : null;
+
+// small POST button
+// $small: true = text link, 'chip' = compact button floated right in a table cell
+function btn($action, $label, $extra = array(), $confirm = '', $small = false, $title = ''){
+	global $unitid, $with;
+	if (!oev_can_control()) return '';   // view-only users and public links: no buttons
+	$o = '<form class="inl" method="post" action="action.php"' . ($confirm ? ' onsubmit="return askForm(this, ' . h(json_encode($confirm)) . ')"' : '') . '>';
+	$o .= '<input type="hidden" name="unitid" value="' . $unitid . '"><input type="hidden" name="with" value="' . h(implode(',', $with)) . '">';
+	$o .= '<input type="hidden" name="action" value="' . h($action) . '">' . oev_csrf_field();
+	foreach ($extra as $k => $v) $o .= '<input type="hidden" name="' . h($k) . '" value="' . h($v) . '">';
+	if ($small === 'chip') return $o . '<button type="submit" class="chip"' . ($title !== '' ? ' title="' . h($title) . '"' : '') . '>' . h($label) . '</button></form>';
+	if ($small) return $o . '<button type="submit" style="background:none;border:none;padding:0;cursor:pointer;text-decoration:underline;font-size:smaller;">' . h($label) . '</button></form> ';
+	return $o . '<button type="submit"><a><span>' . h($label) . '</span></a></button></form> ';
+}
+?>
+<script>var liveOK = false, loadedAt = Date.now();
+// full reload every 60 s, or every 5 min while the live update (below) is working; never while a popup is open
+function popOpen(){ return [].some.call(document.querySelectorAll('.slidecontainer'), function(x){ return x.style.display == 'block'; }); }
+// while the next page loads, this one is dimmed: its Time, Charge Time and Energy are from when it was loaded
+function reloadPage(){ var c = document.getElementById('ucard'); if (c) c.style.opacity = '0.45'; location.href = <?=json_encode($self)?>; }
+function autoRefresh(){ if (popOpen() || (liveOK && Date.now() - loadedAt < 300000)) setTimeout(autoRefresh, 10000); else reloadPage(); } setTimeout(autoRefresh, 60000);
+// back on this tab after more than 60 s, or shown again from the browser's page cache: reload at once
+// (a phone stops timers in a hidden tab, and the 5 s live update would make old values look current)
+function staleBack(ev){ if (popOpen() || document.hidden) return; if ((ev && ev.persisted) || Date.now() - loadedAt > 60000) reloadPage(); }
+document.addEventListener('visibilitychange', staleBack); window.addEventListener('pageshow', staleBack);</script>
+<div class="slidebox pgcard" id="ucard"><?php /* the page's card: the same rounded .slidebox as index.php (style.css); the popups below stay outside it */ ?>
+<div style="text-align:center;">
+	<form method="get" id="unit">
+	Select Unit:
+	<select name="unitid" onchange="document.forms['unit'].submit();">
+	<?php foreach ($units as $u) { ?>
+		<option value="<?=(int)$u['id']?>" <?= $u['id'] == $unitid ? 'selected' : '' ?>><?=h($u['name'])?></option>
+	<?php } ?>
+	</select><?php if ($with) { ?><input type="hidden" name="with" value="<?=h(implode(',', $with))?>"><?php } ?><?php if (($_GET['ws'] ?? '') === '0') { ?><input type="hidden" name="ws" value="0"><?php } ?>
+	<a href="javascript:void(0);" id="b_speak" title="Speak status" aria-label="Speak status" style="text-decoration:none;font-size:20px;vertical-align:middle;margin-left:4px;">&#128266;</a></form>
 <?php
+evse_detect_shared($unit);   // https units: /config at most once a minute, shared with other pages and the live feed (include_v5.php)
 $e = evse_status($unit);
 if (!is_array($e)) {
 	// a redirect (never followed) or a TLS problem has its own notice; the redirect's target is shown to admins only
@@ -120,10 +130,10 @@ if (!is_array($e)) {
 	if (!empty($dt['issue'])) die('<div style="margin:10px;padding:6px 9px;background:#fff4d6;border:1px solid #e9c46a;border-radius:6px;color:#6b4b00">&#9888; ' . (oev_is_admin() ? h($dt['error']) : 'This unit\'s address needs to be updated by an admin.') . '</div></div></div></div></body></html>');
 	die('Can\'t connect to ' . (oev_is_admin() ? h($unit['evseurl']) : 'the unit') . ', response code: ' . h($e) . '</div></div></div></body></html>');
 }
-$plugimg = $e['connected'] ? '<img src="media/plug.svg" alt="EV Connected" title="EV Connected" class="plug" /> ' : '';
+$plugimg = $e['connected'] ? '<img src="media/plug.svg" alt="EV Connected" title="EV Connected" class="plug"> ' : '';
 // both buttons are on the page; the live update shows the one that fits the current state
 $asl = evse_sleep_class($e['statecode']) == 'asleep';
-$sleepbtn = '<span id="b_wake"' . ($asl ? '' : ' style="display:none"') . '>' . btn('wake', 'Wake', array(), '', 'chip') . '</span><span id="b_sleep"' . ($asl ? ' style="display:none"' : '') . '>' . btn('sleep', 'Sleep', array(), '', 'chip') . '</span>';
+$sleepbtn = '<div class="chipw" id="b_wake"' . ($asl ? '' : ' style="display:none"') . '>' . btn('wake', 'Wake', array(), '', 'chip') . '</div><div class="chipw" id="b_sleep"' . ($asl ? ' style="display:none"' : '') . '>' . btn('sleep', 'Sleep', array(), '', 'chip') . '</div>';
 $upt = evse_uptime_info($unit, $e);
 evse_unit_extras($unit, $e);   // WiFi signal, hostname, fault counts
 $ls = evse_last_session($unit, false);   // previous completed session
@@ -194,7 +204,7 @@ $clkhl = $cs ? ($cs['clock_fail'] && $e['clock_offset'] !== null && abs($e['cloc
 <div class="ustats"><table class="stats"><colgroup><col class="cn"><col></colgroup>
 	<tr id="r_head" class="r_head"><th class="s<?=h($e['statecode'])?>">Name</th><th class="s<?=h($e['statecode'])?>">Value</th></tr>
 	<?php $st_txt = ($lv && !empty($lv['paused'])) ? 'Paused' : $e['state']; $st_ttl = ($lv && !empty($lv['paused'])) ? $lv['pill_title'] : ($e['state_title'] ?? ''); ?>
-	<tr><td><?=$sleepbtn?><a id="a_state" href="javascript:void(0);">State</a></td><td id="v_state" class="nw"<?=$st_ttl !== '' ? ' title="' . h($st_ttl) . '"' : ''?>><img src="media/plug.svg" alt="EV Connected" title="EV Connected" class="plug" id="v_plug"<?=$e['connected'] ? '' : ' style="display:none"'?> /><?=$e['connected'] ? ' ' : ''?><span id="v_st"><?=h($st_txt)?></span></td></tr>
+	<tr><td><?=$sleepbtn?><a id="a_state" href="javascript:void(0);">State</a></td><td id="v_state" class="nw"<?=$st_ttl !== '' ? ' title="' . h($st_ttl) . '"' : ''?>><img src="media/plug.svg" alt="EV Connected" title="EV Connected" class="plug" id="v_plug"<?=$e['connected'] ? '' : ' style="display:none"'?>><?=$e['connected'] ? ' ' : ''?><span id="v_st"><?=h($st_txt)?></span></td></tr>
 	<?php if ($e['api'] == 'http') { ?>
 	<tr><td>Override</td><?php
 		// compact: "Sleep"/"Awake" (+ "*" if it persists past unplug), full override JSON in the tooltip
@@ -268,22 +278,22 @@ $CAN = oev_can_control();   // false: view only (no popups that change things)
 ?>
 <div id="setpilot" class="slidecontainer" onclick="closePop(this);"><div class="slidebox" onclick="event.stopPropagation();">
 	<div class="pt">Saved current</div><form method="post" action="action.php"><?=$hidden?><input type="hidden" name="action" value="current">
-	<span>Saved:</span> <span id="pilotValue" style="font-weight:bold;color:red"><?=h($pcur)?></span> A &middot; <span id="pilotkW"></span> kW<br /><br />
-	<input type="range" min="<?=$pmin?>" max="<?=$pmax?>" value="<?=h($pcur)?>" class="slider" id="pilotRange" name="amps" /><br />
+	<span>Saved:</span> <span id="pilotValue" style="font-weight:bold;color:red"><?=h($pcur)?></span> A &middot; <span id="pilotkW"></span> kW<br><br>
+	<input type="range" min="<?=$pmin?>" max="<?=$pmax?>" value="<?=h($pcur)?>" class="slider" id="pilotRange" name="amps"><br>
 	<?=$sbtn?></form><div class="pn">Saved in the unit (kept after a restart). This is the most this unit will charge at, up to its Max current in Settings (<?=(int)$unit['breaker']?> A).<?=$inlg ? ' In a load group, the balancer may set a lower temporary value, shown in parentheses.' : ''?></div><div class="pclose"><a href="javascript:void(0);" onclick="closePop(this)">Close</a></div>
 </div></div>
 <div id="settimer" class="slidecontainer" onclick="closePop(this);"><div class="slidebox" onclick="event.stopPropagation();">
 	<div class="pt">Start / Stop schedule</div><form method="post" action="action.php"><?=$hidden?><input type="hidden" name="action" value="timer">
-	<span class="pf">Start: <input type="time" name="start" value="<?=h($ts)?>" /></span> <span class="pf">End: <input type="time" name="end" value="<?=h($te)?>" /></span><br />
+	<span class="pf">Start: <input type="time" name="start" value="<?=h($ts)?>"></span> <span class="pf">End: <input type="time" name="end" value="<?=h($te)?>"></span><br>
 	<?=$sbtn?></form>
 	<div class="pn">Clear both times to turn the schedule off. Runs every day.</div><div class="pclose"><a href="javascript:void(0);" onclick="closePop(this)">Close</a></div>
 </div></div>
 <div id="setlimits" class="slidecontainer" onclick="closePop(this);"><div class="slidebox" onclick="event.stopPropagation();">
 	<div class="pt">Limits</div>
 	<form method="post" action="action.php"><?=$hidden?><input type="hidden" name="action" value="energylimit">
-	Energy (kWh, 0 = none):<br /><span class="pf"><input type="number" name="value" min="0" max="255" step="1" value="<?=$limkwh?>" /> <?=$sbtn?></span></form>
+	Energy (kWh, 0 = none):<br><span class="pf"><input type="number" name="value" min="0" max="255" step="1" value="<?=$limkwh?>"> <?=$sbtn?></span></form>
 	<form method="post" action="action.php"><?=$hidden?><input type="hidden" name="action" value="timelimit">
-	Time:<br /><span class="pf"><select name="code"><?php foreach ($tlopts as $k => $v) echo '<option value="' . $k . '"' . ($e['timelimitcode'] == $k ? ' selected' : '') . '>' . $v . '</option>'; ?></select> <?=$sbtn?></span></form>
+	Time:<br><span class="pf"><select name="code"><?php foreach ($tlopts as $k => $v) echo '<option value="' . $k . '"' . ($e['timelimitcode'] == $k ? ' selected' : '') . '>' . $v . '</option>'; ?></select> <?=$sbtn?></span></form>
 	<?php if ($e['api'] == 'http') { ?><div class="pn">WiFi v5 keeps one limit at a time: saving one replaces the other.</div><?php } ?>
 	<div class="pclose"><a href="javascript:void(0);" onclick="closePop(this)">Close</a></div>
 </div></div>
@@ -360,7 +370,7 @@ var lbAge = null, seenAt = 0, wsState = 'connecting', wsLast = 0, tip = function
 <?php if (($_GET['ws'] ?? '1') !== '0' && is_file(__DIR__ . '/ws_lib.php')) { require_once __DIR__ . '/ws_lib.php'; if (oev_ws_capable($unit, $e['version'] ?? '')) { ?>
 // Live feed (default; ?ws=0 off; units that passed the /ws check in ws_lib.php): every value the unit's WebSocket sends is shown
 // as it arrives (relayed by ws_bridge.php); the 5 s poll above fills the rest, and takes a value back once the feed
-// hasn't sent it for 15 s. EventSource reconnects by itself every 25 s.
+// hasn't sent it for 15 s. EventSource reconnects by itself every 25 s (https units: every 2 min, ws_lib.php OEV_WS_SECONDS_TLS).
 (function(){
 	var V = <?=(int)$e['volts']?>, SAVED = <?=json_encode(isset($psv) && $psv !== null ? (int)$psv : null)?>, CUR = <?=$cur ? 'true' : 'false'?>;
 	var es, d = document.getElementById('lbdot'), n = 0, retry = null; var lastState = <?=(int)$e['statecode']?>;
