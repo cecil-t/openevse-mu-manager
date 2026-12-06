@@ -56,3 +56,6 @@ loadbalancer/mosquitto/config/certs/*.crt
 # still be on disk for development.
 tests/
 loadbalancer/coordinator/tests.php
+
+# Layout preview tooling is kept only in the local repo (never published).
+tools/preview/
