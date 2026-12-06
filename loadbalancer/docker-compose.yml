@@ -9,7 +9,8 @@ services:
     container_name: ${OEV_NAME:-openevse}-mosquitto
     restart: unless-stopped
     ports:
-      - "${MQTT_BIND}:${MQTT_PORT:-1883}:1883"        # LAN address only
+      - "${MQTT_BIND}:${MQTT_PORT:-1883}:1883"        # plain MQTT, LAN only; never forward this port
+      - "${MQTT_BIND}:8883:8883"        # MQTT over TLS (optional). The broker listens on 8883 here; forward a router port of your choice to it if units should reach MQTTS from outside. Never forward 1883.
     volumes:
       - ./mosquitto/config:/mosquitto/config:ro
       - ./secrets/mosquitto_passwd:/mosquitto/passwd:ro

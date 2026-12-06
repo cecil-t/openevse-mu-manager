@@ -40,10 +40,10 @@ limit the coordinator sets.
   logs "would set" and never writes. Set 0 to go live, then `docker compose up -d`.
 
 ## Layout
-- `docker-compose.yml`, `.env` (paths, IDs, port, container name prefix, dry run; no secrets; copy from `env.example`)
+- `docker-compose.yml`, `.env` (paths, IDs, port, optional MQTT_HOST / MQTT_TLS_PORT, container name prefix, dry run; no secrets; copy from `env.example`)
 - `coordinator/` code + `lb.ini` + `tests.php` (`php coordinator/tests.php`)
 - `mosquitto/config/` broker config + ACL (units: only their own `openevse/u<id>/#`;
-  coordinator login `lb`: all of `openevse/#`)
+  coordinator login `lb`: all of `openevse/#`). Optional TLS certs in `mosquitto/config/certs/` (not committed)
 - `secrets/` (mode 700, never in backups you share): `mqtt_users.json` (plain logins),
   `coordinator.env`, `mosquitto_passwd` (hashed, owner 1883)
 - `run/` coordinator.log, heartbeat.json (every 5 s), state.json (plug-in times)
@@ -60,6 +60,19 @@ group (Settings > Units); `tools/setup_units.php <broker LAN IP> <unit id> ...` 
 Check `run/coordinator.log` and the site's `lbstatus.php`.
 
 Never forward the MQTT port (1883) on the router.
+
+## MQTT over TLS (optional, v5 units)
+
+`docker-compose.yml` publishes 8883 on `MQTT_BIND`. To turn the listener on, put
+`fullchain.pem` and `privkey.pem` in `mosquitto/config/certs/` and uncomment the
+`listener 8883` block in `mosquitto/config/mosquitto.conf`, then
+`sudo docker compose up -d`. See `mosquitto/config/certs/README.md`.
+
+In `.env`, set `MQTT_HOST` to the host name on the certificate and `MQTT_TLS_PORT`
+to the port the units should use (8883, or a router port you forward to 8883).
+When both are set, MQTT setup for v5 units uses MQTTS to that host and port.
+Leave both unset to keep plain MQTT to `MQTT_BIND`:`MQTT_PORT`. 2.x units always
+use plain MQTT. After a certificate renewal, run `tools/mosquitto-cert-sync.sh`.
 
 ## Day to day
 - Status: `<site web address>lbstatus.php` (and the group header on the home page)

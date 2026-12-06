@@ -39,7 +39,8 @@ It's built for a home with a few chargers, but the same setup works for a small 
 - **Several locations.** The units can be anywhere the server can reach over the network, for example through a VPN between sites.
 - **Several users.** Each login is an admin, who can see and change everything, or a viewer, who can only look. You can limit a viewer to the units in chosen load groups.
 - **View-only links.** Share a status page without giving out a login, for example on a status monitor display.
-- **Widget feed.** A small read-only HTML card page (and a JSON feed) for a phone home-screen widget, showing each unit as charging, plugged in or idle, with the kW or amps. It uses its own revocable key in the address, no login and no cookie, and reads the load balancer's heartbeat, so it never calls a unit. The card page keeps display options (which chargers, size, kW or amps) in the address. See [docs/widget-feed.md](docs/widget-feed.md).
+- **Widget feed.** A small read-only HTML card page (and a JSON feed) for a phone home-screen widget, showing each unit as charging, plugged in or idle, with the kW or amps. It uses its own revocable key in the address, no login and no cookie, and reads the load balancer's heartbeat, so it never calls a unit. Display options (which chargers, size, kW or amps, custom names) are saved with that key. See [docs/widget-feed.md](docs/widget-feed.md).
+- **Android app (optional).** You can host `app/OpenEVSE-MU-Manager.apk` on the site (it is not in this repository). Help then offers a download. The app opens the site full screen and pairs a home-screen widget for an admin login, with no key pasting. Viewers can browse in the app but cannot pair the widget.
 
 License: MIT (see LICENSE). The bundled PHPMailer keeps its own license (LGPL 2.1).
 
@@ -75,7 +76,7 @@ For ESP32 chargers, use [v5.1.5-seqid8](https://github.com/cecil-t/openevse_esp3
 a build of the stable OpenEVSE WiFi firmware 5.1.5 with a few fixes that MU Manager and its load balancer rely on:
 reliable RAPI sequence ids, the charging current and pilot re-sent every time they are set, and the target re-applied
 after the charger's controller restarts. It runs with encrypted MQTT (MQTTS) and HTTPS Emoncms.
-Keep each charger's own web address on plain `http://`: on this firmware an HTTPS web server together with MQTTS runs out of memory.
+Keep each charger's own web address on plain `http://`. Inbound HTTPS on the unit is supported (see `private/certs/README.md`) but not recommended: each TLS handshake is expensive on the ESP32, and a few overlapping handshakes can stall the unit's single loop for seconds. On this firmware an HTTPS web server together with MQTTS also runs out of memory. The recommended setup is HTTP on the unit, MQTTS, and HTTPS Emoncms.
 Install it from the charger's firmware update page. The release page has the notes and the checksum.
 
 ## Folder layout
@@ -91,7 +92,8 @@ Install it from the charger's firmware update page. The release page has the not
   sess_path.php           resolves SESS_DB_PATH (override → data/ → legacy root if present)
   emoncms/receiver.php    where units send their 30-second readings ("Internal logging")
   collector/              scheduled scripts: collector.php, jobs.php, notifier.php, setup_auth.php
-  loadbalancer/           docker-compose.yml, env.example, coordinator/ (load balancer code), mosquitto/,
+  loadbalancer/           docker-compose.yml, env.example, coordinator/ (load balancer code), mosquitto/
+                          (broker config; `mosquitto/config/certs/` for optional MQTTS, see that README),
                           secrets/ (MQTT logins, made by setup), run/ (heartbeat + log)
   private/                key/secret.key (encryption key), jobs_root.sh (root task), status/,
                           firmware/ (normally empty: a temporary place for firmware files during updates),
@@ -143,7 +145,8 @@ the steps are also written out so you can do them by hand.
    ```sh
    cd loadbalancer
    cp env.example .env        # set OPENEVSE_SITE (full path of the site), MQTT_BIND (this server's LAN address),
-                              # RUN_UID/RUN_GID (id -u www-data, id -g www-data); keep LB_DRY_RUN=1 to start
+                              # RUN_UID/RUN_GID (id -u www-data, id -g www-data); keep LB_DRY_RUN=1 to start.
+                              # For MQTTS on v5 units, later set MQTT_HOST and MQTT_TLS_PORT (see step 4)
    sudo -u www-data php tools/make_logins.php     # the load balancer's MQTT login, in secrets/ (not shown)
    sudo -u www-data rm -f secrets/passwd.plain
    sudo touch secrets/mosquitto_passwd && sudo chown 1883:1883 secrets/mosquitto_passwd && sudo chmod 600 secrets/mosquitto_passwd
@@ -155,7 +158,13 @@ the steps are also written out so you can do them by hand.
    cd /var/www/html/openevse/loadbalancer && sudo docker compose up -d --build
    ```
    - `openevse-mosquitto` (eclipse-mosquitto:2) listens on `MQTT_BIND:MQTT_PORT` (1883), your LAN only.
-     Never forward that port on your router.
+     Never forward that port on your router. `docker-compose.yml` also publishes 8883 on `MQTT_BIND`
+     for optional MQTT over TLS. To turn MQTTS on: put `fullchain.pem` and `privkey.pem` in
+     `loadbalancer/mosquitto/config/certs/`, uncomment the `listener 8883` block in
+     `mosquitto/config/mosquitto.conf`, run `sudo docker compose up -d` again, and set
+     `MQTT_HOST` and `MQTT_TLS_PORT` in `.env` (8883, or the router port you forward to 8883).
+     Then put a v5 unit in a load group, or run MQTT setup again. 2.x units always use plain MQTT.
+     See `loadbalancer/mosquitto/config/certs/README.md` and `tools/mosquitto-cert-sync.sh`.
    - `openevse-lb-coordinator` runs as the web user and reads the site read-only.
    - Both restart on their own after a reboot (`restart: unless-stopped`).
    - It starts in dry run (`LB_DRY_RUN=1` in `.env`: it only logs what it would do). When the
@@ -191,8 +200,17 @@ the steps are also written out so you can do them by hand.
      and sets its key for you. The unit then sends readings every 30 seconds, which keeps the pages fast.
      Its Emoncms node is the unit number (unit 4 sends as node 4).
    - **Load group:** putting a unit in a load group turns on MQTT on the unit with its own login, set up
-     automatically by the jobs task within a minute. Taking it out turns MQTT off. Units outside a group
-     can use MQTT any way you like.
+     automatically by the jobs task within a minute (MQTTS to `MQTT_HOST`:`MQTT_TLS_PORT` when both are
+     set in `.env`; otherwise plain MQTT to `MQTT_BIND`:`MQTT_PORT`). Taking it out turns MQTT off.
+     Units outside a group can use MQTT any way you like. 2.x units always use plain MQTT.
+   - **https:// addresses:** a unit's Address may start with `https://`. The certificate is always
+     checked and redirects are never followed. Put the unit's certificate in `private/certs/` when it
+     is not signed by a public CA (see `private/certs/README.md`). Keep the unit's own web address on
+     plain `http://` unless you have a reason not to (see Recommended charger firmware).
+   - **Settings check:** the collector compares each v5 unit's settings with MU Manager's records
+     (setup wizard, hostname, time zone, Emoncms, MQTT). After two checks in a row, admins see a
+     warning on the home page and can Restore settings from the Unit List: "Update the unit" or
+     "Update our records". Passwords and keys are never shown.
    - Units in a load group should share one breaker panel or feeder. Set the group's capacity to that limit.
    - **Unit List:** `unitlist.php` (admins; linked from Settings > Units; old `names.php` redirects) shows each unit's number, name, IP,
      hostname, MAC, controller serial, Max current (MU Manager setting), Emoncms node, MQTT topic (`openevse/u<unit number>`) and firmware, read
@@ -216,7 +234,9 @@ the steps are also written out so you can do them by hand.
 ## Locking it down
 
 - Every page needs a login, except `emoncms/receiver.php` (the units post to it, with their own key),
-  `login.php`, and the view-only link if you make one.
+  `login.php`, the view-only link if you make one, and the widget pages (`widget/card.php`,
+  `widget/feed.php`, `widget/cards.php`) which use a revocable widget key in the address instead.
+  `widget/pair.php` still needs an admin login.
 - The `.htaccess` files deny web access to the library files, `collector/`, `loadbalancer/`, `private/`,
   `backups/`, dot files, a `.git` folder, and to `*.db *.txt *.md *.bak *.log *.lock *.key *.sh *.env *.ini`
   and similar files (only those file endings, so a name like `feedback.js` is still served). After setup, check from another computer that `openevse.db`, `private/key/secret.key`,

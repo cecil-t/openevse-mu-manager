@@ -1,5 +1,9 @@
 # Certificates for https:// units
 
+Inbound HTTPS on a unit is supported but not recommended. Each TLS handshake is expensive on the
+ESP32, and a few overlapping handshakes can stall the unit's single loop for seconds. The recommended
+setup is a plain `http://` address on the unit, MQTTS, and HTTPS Emoncms.
+
 MU Manager talks to a unit over HTTPS when the unit's Address (Settings > Units) starts with `https://`.
 The certificate is **always** checked (no "ignore errors" setting exists). Trust comes from public PEM files here
 (this folder is web-blocked by `private/.htaccess`; the load-balancer container reads it through its read-only site mount):

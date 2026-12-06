@@ -64,13 +64,14 @@ W(){ sudo -u "$WU" "$@"; }
 
 echo "Folders and owners"
 chown "$U:$G" "$SITE" "$SITE/collector" "$SITE/emoncms" 2>/dev/null
-mkdir -p "$SITE/private" "$SITE/backups" "$SITE/data" "$SITE/loadbalancer/run" "$SITE/loadbalancer/secrets" "$SITE/loadbalancer/mosquitto/data" "$SITE/loadbalancer/mosquitto/log"
+mkdir -p "$SITE/private" "$SITE/backups" "$SITE/data" "$SITE/loadbalancer/run" "$SITE/loadbalancer/secrets" "$SITE/loadbalancer/mosquitto/data" "$SITE/loadbalancer/mosquitto/log" "$SITE/loadbalancer/mosquitto/config/certs"
 chown root:root "$SITE/private" && chmod 755 "$SITE/private"
 for d in key status firmware; do mkdir -p "$SITE/private/$d"; done
 chown "$U:$G" "$SITE/private/key" "$SITE/private/status" "$SITE/private/firmware" "$SITE/backups" "$SITE/data" "$SITE/loadbalancer/run" "$SITE/loadbalancer/secrets"
 chmod 750 "$SITE/data"
 chmod 700 "$SITE/private/key" "$SITE/loadbalancer/secrets"; chmod 750 "$SITE/private/firmware"
-chown -R 1883:1883 "$SITE/loadbalancer/mosquitto/data" "$SITE/loadbalancer/mosquitto/log"
+chown -R 1883:1883 "$SITE/loadbalancer/mosquitto/data" "$SITE/loadbalancer/mosquitto/log" "$SITE/loadbalancer/mosquitto/config/certs"
+chmod 700 "$SITE/loadbalancer/mosquitto/config/certs"
 chown root:root "$SITE/private/jobs_root.sh" && chmod 755 "$SITE/private/jobs_root.sh"
 [ -f "$SITE/private/sess_sqlite.sh" ] && chown root:root "$SITE/private/sess_sqlite.sh" && chmod 755 "$SITE/private/sess_sqlite.sh"
 [ -f "$SITE/private/sess_consistent_copy.sh" ] && chown root:root "$SITE/private/sess_consistent_copy.sh" && chmod 755 "$SITE/private/sess_consistent_copy.sh"

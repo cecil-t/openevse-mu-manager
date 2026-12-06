@@ -34,7 +34,7 @@ $apk = is_file(__DIR__ . '/app/OpenEVSE-MU-Manager.apk') ? (int)filesize(__DIR__
 .hp b{color:#333}
 </style>
 <div class="slidebox hp pgcard">
-<div class="toc"><a href="#home">Home page</a><a href="#data">Getting the data</a><a href="#lb">Load groups</a><a href="#clock">Unit clocks</a><a href="#fw">Firmware</a><a href="#volts">Voltage</a><a href="#mail">Emails</a><a href="#names">Names</a><a href="#logins">Logins</a><?=$apk ? '<a href="#app">Android app</a>' : ''?><?=oev_is_admin() ? '<a href="#sys">System status</a><a href="#setup">Setup</a>' : ''?></div>
+<div class="toc"><a href="#home">Home page</a><a href="#data">Getting the data</a><a href="#lb">Load groups</a><a href="#clock">Unit clocks</a><a href="#fw">Firmware</a><a href="#volts">Voltage</a><a href="#mail">Emails</a><a href="#names">Names</a><a href="#logins">Logins</a><?=$apk ? '<a href="#app">Android app</a>' : ''?><?=oev_is_admin() ? '<a href="#sys">System status</a><a href="#setup">Setup</a><a href="#drift">Settings check</a>' : ''?></div>
 
 <h2 id="home">Home page</h2>
 <ul>
@@ -43,6 +43,7 @@ $apk = is_file(__DIR__ . '/app/OpenEVSE-MU-Manager.apk') ? (int)filesize(__DIR__
 <li>A plug icon means a car is plugged in. <b>Draw</b> (Drawing on wider screens) is the current the car is taking right now.</li>
 <li><b>Wider screens</b> (700 pixels and up) show a full table. Click a unit's row to see its details, and use <b>Open unit page</b> there for its own page with buttons and settings. On a phone, tap a unit to open its page.</li>
 <li>Session Reports and, for admins, Settings and Unit List / Info are in the menu under your initials (top right).</li>
+<?php if (oev_is_admin()) { ?><li>Admins see a warning at the top of this page if a unit's settings have differed from MU Manager's records on two checks in a row. It names the unit and links to the Unit List, where you can review and restore them (see Settings check below).</li><?php } ?>
 </ul>
 
 <h2 id="data">How the server gets its data</h2>
@@ -60,7 +61,7 @@ $apk = is_file(__DIR__ . '/app/OpenEVSE-MU-Manager.apk') ? (int)filesize(__DIR__
 <li><b>Max current</b> (Settings &gt; Units) is the most a unit will ever give a car. It can't be more than the unit's own hardware maximum. The unit's branch breaker must be at least 125% of it, rounded up to a standard size: <?php $ex = array(); foreach (array(16, 32, 40, 48) as $a) $ex[] = $a . ' A needs ' . oev_v(oev_min_breaker($a) . ' A'); echo implode(', ', $ex); ?>.</li>
 <li>To delete a load group, first set each of its units to Load group "None" under Settings &gt; Units.</li>
 <li>Each unit's <b>pilot setting</b> is what is saved on the unit (kept after a restart), up to Max current. The load balancer sets a <b>temporary limit</b> below it, shown in parentheses, like (16 A).</li>
-<li>Joining a group turns on MQTT on the unit with its own login. Leaving the group turns it off. Units that are not in a group can use MQTT any way you like.</li>
+<li>Joining a group turns on MQTT on the unit with its own login. Leaving the group turns it off. v5 units are set up with encrypted MQTT (MQTTS) when the server is configured for it, otherwise plain MQTT to this server. 2.x units always use plain MQTT. Units that are not in a group can use MQTT any way you like.</li>
 <li>If the server stops, units that stay powered keep their last temporary limit. The load balancer restarts on its own. A unit that loses power comes back on its pilot setting, so the group can go over until the temporary limit is set again.</li>
 </ul>
 
@@ -76,7 +77,8 @@ $apk = is_file(__DIR__ . '/app/OpenEVSE-MU-Manager.apk') ? (int)filesize(__DIR__
 
 <h2 id="fw">Firmware: what works and known issues</h2>
 <ul>
-<li><b>Recommended: ESP32-based units</b> running OpenEVSE WiFi firmware v4 or later (v5 is current). They have the most features and work best with this site: they report changes right away, keep accurate time from the internet, and accept settings reliably.</li>
+<li><b>Recommended: ESP32-based units</b> running OpenEVSE WiFi firmware <a href="https://github.com/cecil-t/openevse_esp32_firmware/releases/tag/v5.1.5-seqid8">v5.1.5-seqid8</a> (v4 or later also works; v5 is current). They have the most features and work best with this site: they report changes right away, keep accurate time from the internet, and accept settings reliably. That build also has the sequence-id and current/pilot fixes this site relies on.</li>
+<li><b>How to connect them:</b> keep each charger's own web address on plain http://. Set up encrypted MQTT (MQTTS) and HTTPS Emoncms (Internal logging already uses HTTPS when this site itself is on HTTPS). Inbound HTTPS on the unit is supported but not recommended: each TLS handshake is expensive on the ESP32, and a few overlapping handshakes can stall the unit's single loop for seconds. On v5.1.5-seqid8, the unit's own HTTPS web server together with MQTTS also runs short of memory.</li>
 <li><b>WiFi v5 (ESP32) note:</b> the load balancer's limit is held in the WiFi module's memory and is lost when it restarts. The load balancer notices and sets it again.</li>
 </ul>
 <p style="margin:8px 0 2px 0"><b>Legacy units (ESP8266 WiFi modules)</b> still work, with these notes:</p>
@@ -98,7 +100,7 @@ $apk = is_file(__DIR__ . '/app/OpenEVSE-MU-Manager.apk') ? (int)filesize(__DIR__
 <h2 id="mail">Email notifications</h2>
 <ul>
 <li>Set the mail server under Settings &gt; Preferences. Any SMTP service works; Mailjet is a good choice and has a free plan.</li>
-<li><b>Errors:</b> a unit shows an error (the red states, like a ground fault, stuck relay or over temperature), a unit isn't heard from for longer than the set time (now <?=oev_v($hbm >= 60 && $hbm % 60 === 0 ? ($hbm / 60) . ' hours' : $hbm . ' minutes')?>), or a part of the system stops (see System status). You get another email when it is OK again.</li>
+<li><b>Errors:</b> a unit shows an error (the red states, like a ground fault, stuck relay or over temperature), a unit isn't heard from for longer than the set time (now <?=oev_v($hbm >= 60 && $hbm % 60 === 0 ? ($hbm / 60) . ' hours' : $hbm . ' minutes')?>), a part of the system stops (see System status), or a unit's settings no longer match what this site set (the email says "settings lost or changed" and links to the review page). You get another email when it is OK again.</li>
 <li><b>Reboots:</b> a unit restarted. <b>Finished sessions:</b> a car was unplugged, with the energy and charging time.</li>
 <li>At most one email per unit and kind each hour. Each user picks which of these they get under Settings &gt; Users.</li>
 <li><b>Plug-in reminders:</b> an email when no car is plugged into a unit by the time you set. Each reminder has its own "Send to" list (Settings &gt; Preferences), and goes only to those addresses.</li>
@@ -141,7 +143,7 @@ $NS = oev_host_suggest($NU); $NV = array_values(array_filter($NU, 'oev_unit_visi
 <ul>
 <li><a href="app/OpenEVSE-MU-Manager.apk">Download the Android app</a> (OpenEVSE-MU-Manager.apk, <?=oev_v(round($apk / 1024) . ' KB')?>). It opens this site full screen with no address bar, keeps you logged in, and adds a home-screen widget that looks like the widget card page.</li>
 <li>To install it, open the download on your Android phone and allow your browser to install unknown apps when Android asks. It is not on Google Play. To update it, install a newer download over the old one.</li>
-<li>The first time, enter this site's address (<?=oev_v(oev_site_url())?>) and log in. With an admin login the widget connects by itself, and a widget key named "Android app" shows up in Settings, where you can turn it off. Touch and hold the widget or the app icon for Widget options.</li>
+<li>The first time, enter this site's address (<?=oev_v(oev_site_url())?>) and log in. With an admin login the widget connects by itself, and a widget key named "Android app" plus the phone model in parentheses shows up in Settings, where you can turn it off. A viewer login can use the app to browse, but only an admin login pairs the widget. Touch and hold the widget or the app icon for Widget options.</li>
 </ul>
 <?php } ?>
 <?php if (oev_is_admin()) { ?>
@@ -160,7 +162,13 @@ $NS = oev_host_suggest($NU); $NV = array_values(array_filter($NU, 'oev_unit_visi
 <li><b>Two scheduled tasks</b>, every minute, as root: the session collector, and the jobs and notifications task (unit setup, emails, System status).</li>
 <li><b>The encryption key</b> for saved passwords, in <?=oev_v('private/key/secret.key')?>. Back it up: without it, saved unit and mail passwords have to be typed in again.</li>
 <li><b>Lockdown</b>: .htaccess files keep the private, collector, load balancer and backup folders off the web. The site is built for Apache, which reads them.</li>
-<li><b>Units</b>: add them under Settings &gt; Units and press Test connection. "Internal logging" sets up Emoncms for you, and joining a load group sets up MQTT for you.</li>
+<li><b>Units</b>: add them under Settings &gt; Units and press Test connection. The Address can start with https://; the certificate is always checked and redirects are never followed (see private/certs/README.md). Keep the unit's own web address on plain http:// unless you have a reason not to (see Firmware). "Internal logging" sets up Emoncms for you. Joining a load group sets up MQTT for you, or MQTTS when MQTT_HOST and MQTT_TLS_PORT are set in loadbalancer/.env (see Firmware and the load balancer README).</li>
+</ul>
+<h2 id="drift">Settings check (admins)</h2>
+<ul>
+<li>The collector compares each v5 unit's settings with what MU Manager has on file: setup wizard, hostname, time zone, Emoncms, and MQTT for units in a load group. It checks twice in a row before flagging.</li>
+<li>A warning on the home page names any flagged unit and links to the Unit List. From there (or the unit page) you open Restore settings and choose, for each difference, <b>Update the unit</b> (push MU Manager's value) or <b>Update our records</b> (accept the unit's value; nothing is sent to the unit). Some shared settings can only be restored onto the unit, and the page says why.</li>
+<li>Passwords and keys are never shown or compared by value. Emoncms is set up again with a new key, and MQTT with the saved login. Users who get Errors emails are also notified.</li>
 </ul>
 </div>
 <?php } ?>

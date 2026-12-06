@@ -47,3 +47,8 @@ private/tmp/
 
 # Android app build output (hosted per site, not in the repo)
 app/*.apk
+
+# Mosquitto TLS certificates (site-specific; never commit)
+loadbalancer/mosquitto/config/certs/*.pem
+loadbalancer/mosquitto/config/certs/*.key
+loadbalancer/mosquitto/config/certs/*.crt
