@@ -122,7 +122,6 @@ document.addEventListener('visibilitychange', staleBack); window.addEventListene
 	</select><?php if ($with) { ?><input type="hidden" name="with" value="<?=h(implode(',', $with))?>"><?php } ?><?php if (($_GET['ws'] ?? '') === '0') { ?><input type="hidden" name="ws" value="0"><?php } ?>
 	<a href="javascript:void(0);" id="b_speak" title="Speak status" aria-label="Speak status" style="text-decoration:none;font-size:20px;vertical-align:middle;margin-left:4px;">&#128266;</a></form>
 <?php
-evse_detect_shared($unit);   // https units: /config at most once a minute, shared with other pages and the live feed (include_v5.php)
 $e = evse_status($unit);
 if (!is_array($e)) {
 	// a redirect (never followed) or a TLS problem has its own notice; the redirect's target is shown to admins only
@@ -370,7 +369,7 @@ var lbAge = null, seenAt = 0, wsState = 'connecting', wsLast = 0, tip = function
 <?php if (($_GET['ws'] ?? '1') !== '0' && is_file(__DIR__ . '/ws_lib.php')) { require_once __DIR__ . '/ws_lib.php'; if (oev_ws_capable($unit, $e['version'] ?? '')) { ?>
 // Live feed (default; ?ws=0 off; units that passed the /ws check in ws_lib.php): every value the unit's WebSocket sends is shown
 // as it arrives (relayed by ws_bridge.php); the 5 s poll above fills the rest, and takes a value back once the feed
-// hasn't sent it for 15 s. EventSource reconnects by itself every 25 s (https units: every 2 min, ws_lib.php OEV_WS_SECONDS_TLS).
+// hasn't sent it for 15 s. EventSource reconnects by itself every 25 s.
 (function(){
 	var V = <?=(int)$e['volts']?>, SAVED = <?=json_encode(isset($psv) && $psv !== null ? (int)$psv : null)?>, CUR = <?=$cur ? 'true' : 'false'?>;
 	var es, d = document.getElementById('lbdot'), n = 0, retry = null; var lastState = <?=(int)$e['statecode']?>;

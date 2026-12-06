@@ -13,18 +13,10 @@ define('OEV_WS_FAIL_TTL', 3600);        // a failed unit is tried again after an
 
 // socket after a 101 answer, or a short error text. One connection per unit at a time: the unit's lock
 // (include.php evse_unit_lock()) is held for the connect and handshake only, not while the feed is open.
-// https: a TLS connect or handshake answer that failed for a reason other than the certificate is tried
-// again after 1 s, then 2 s (EVSE_TLS_RETRIES), like the HTTP calls.
 function oev_ws_open($u, $timeout = 2){
-	$https = function_exists('evse_url_is_https') && evse_url_is_https($u['evseurl']);
 	$lk = function_exists('evse_unit_lock') ? evse_unit_lock($u['evseurl']) : false;
-	try {
-		for ($i = 0; ; $i++) {
-			$s = oev_ws_open_once($u, $timeout);
-			if (!is_string($s) || !$https || $i >= (defined('EVSE_TLS_RETRIES') ? EVSE_TLS_RETRIES : 0) || !in_array($s, array('tls connect', 'no answer'), true)) return $s;
-			usleep(evse_tls_backoff_us($i + 1));
-		}
-	} finally { if ($lk) evse_unit_unlock($u['evseurl']); }
+	try { return oev_ws_open_once($u, $timeout); }
+	finally { if ($lk) evse_unit_unlock($u['evseurl']); }
 }
 function oev_ws_open_once($u, $timeout){
 	$p = parse_url($u['evseurl']); $host = $p['host'] ?? ''; $sc = strtolower($p['scheme'] ?? 'http');
@@ -109,10 +101,6 @@ function oev_ws_capable($u, $ver){
  * one connection from the NAS, however many tabs are open. */
 if (!defined('OEV_WS_SLOTS')) define('OEV_WS_SLOTS', 20);   // bridge streams at once, NAS-wide (one PHP worker each; the pool has 50)
 define('OEV_HUB_LOG_MAX', 262144);
-define('OEV_WS_VER_TTL', 3600);         // https units: a firmware version up to an hour old is good enough to reconnect the feed
-define('OEV_WS_SECONDS_TLS', 120);      // https units: each bridge stream lasts this long (http units: the bridge's OEV_WS_SECONDS), so the unit sees a new TLS handshake every 2 min, not every 25 s
-// how long one bridge stream runs: OEV_WS_SECONDS_TLS when any of its units is https, else $http_seconds
-function oev_ws_seconds($units, $http_seconds){ foreach ($units as $u) if (evse_url_is_https($u['evseurl'])) return max($http_seconds, OEV_WS_SECONDS_TLS); return $http_seconds; }
 function oev_hub_file($id, $kind){ return oev_cache_dir() . '/ws_' . $kind . '_' . (int)$id . ($kind == 'own' ? '.lock' : ($kind == 'st' ? '.json' : '.log')); }
 function oev_hub_raw($j){ $o = array(); foreach (array('amp', 'pilot', 'state', 'vehicle', 'voltage', 'session_energy', 'elapsed', 'srssi', 'temp') as $k) if (array_key_exists($k, $j) && is_numeric($j[$k])) $o[$k] = $j[$k] + 0; return $o; }
 function oev_hub_put_state($id, $st){ $f = oev_hub_file($id, 'st'); $t = $f . '.' . getmypid() . '.tmp'; if (@file_put_contents($t, json_encode($st)) !== false) @rename($t, $f); }
@@ -131,9 +119,7 @@ function oev_hub_run($units, $seconds, $emit){
 		$lk = @fopen(oev_hub_file($id, 'own'), 'c'); if (!$lk) return false;
 		if (!flock($lk, LOCK_EX | LOCK_NB)) { fclose($lk); return false; }
 		$x['lk'] = $lk; $x['wh'] = fopen(oev_hub_file($id, 'evt'), 'a');
-		// https units: the version from the shared detect cache (up to an hour old; include_v5.php) instead of a
-		// GET /config on every reconnect; http units: evse_detect() as before
-		$ver = (evse_url_is_https($x['u']['evseurl']) ? evse_detect_shared($x['u'], OEV_WS_VER_TTL) : evse_detect($x['u']))['version'] ?? '';
+		$ver = evse_detect($x['u'])['version'] ?? '';
 		$s = oev_ws_capable($x['u'], $ver) ? oev_ws_open($x['u']) : 'no /ws';
 		if (is_string($s)) {
 			if ($s !== 'no /ws') oev_ws_cap_put($id, $ver, false, $s);

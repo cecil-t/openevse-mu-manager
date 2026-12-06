@@ -67,19 +67,13 @@ function evse_with_param(){
  * https:// units: TLS is always verified (include.php, "HTTPS units"). A redirect (3xx) is never
  * followed: ok=false, 'issue'='redirect', 'location' = where the unit pointed (display only),
  * 'error' = the notice for the UI. A certificate / handshake failure: 'issue'='tls', 'error' = why.
- * Neither is retried (they would fail the same way), except a TLS handshake that never finished for a
- * reason other than the certificate (the unit reset it or was too slow): tried again after 1 s, then
- * 2 s, a write too (nothing reached the unit). https retries wait 1 s / 2 s instead of 250 ms.
- * One request per unit at a time across processes (include.php evse_unit_lock()); a write drops what
- * is cached about the unit (evse_unit_cache_drop()).
+ * Neither is retried (they would fail the same way).
+ * One request per unit at a time across processes (include.php evse_unit_lock()), http and https alike.
  *----------------------------------------------------------------------------*/
 function evse_http($unit, $method, $path, $body = null, $want_json = true, $ctype = 'application/json'){
 	$lk = evse_unit_lock($unit['evseurl']);
 	try { return evse_http_locked($unit, $method, $path, $body, $want_json, $ctype); }
-	finally {
-		if ($method != 'GET') evse_unit_cache_drop($unit['evseurl']);
-		if ($lk) evse_unit_unlock($unit['evseurl']);
-	}
+	finally { if ($lk) evse_unit_unlock($unit['evseurl']); }
 }
 function evse_http_locked($unit, $method, $path, $body, $want_json, $ctype){
 	$url = rtrim($unit['evseurl'], '/') . '/' . ltrim($path, '/');
@@ -87,7 +81,7 @@ function evse_http_locked($unit, $method, $path, $body, $want_json, $ctype){
 	$out = array('ok'=>false, 'code'=>0, 'json'=>null, 'raw'=>'', 'error'=>'', 'issue'=>'', 'location'=>'');
 	$dig_retry = 0; $tls = evse_url_is_https($unit['evseurl']); $tx = evse_tls_extra($unit['evseurl']);
 	for ($i = 0; $i < $tries; $i++) {
-		if ($i > 0) usleep($tls ? evse_tls_backoff_us($i) : 250000);
+		if ($i > 0) usleep(250000);
 		$was_digest = (evse_auth_mode($unit['evseurl']) === 'digest');
 		// https: one handle per unit (reset between requests, its TLS connection is kept); a write always on a new connection
 		if ($tls) { $ch = evse_curl_shared($unit['evseurl']); curl_reset($ch); curl_setopt($ch, CURLOPT_URL, $url); curl_setopt($ch, CURLOPT_FRESH_CONNECT, $method != 'GET'); }
@@ -110,7 +104,6 @@ function evse_http_locked($unit, $method, $path, $body, $want_json, $ctype){
 		$code = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
 		$err  = curl_error($ch);
 		$iss  = evse_curl_issue($ch, $code, $unit['evseurl']);   // redirect (never followed) / TLS failure
-		$tr   = evse_tls_transient($ch, $code, $unit['evseurl']);   // https handshake that never finished, not the certificate
 		evse_req_note($unit['evseurl'], $method, $path, $code, $ch);
 		// 401: Basic -> Digest, or a stale Digest challenge -> fresh one; resend (not a retry; a 401'd write wasn't carried out)
 		$again = evse_auth_retry($ch, $unit['evseurl'], $code, $unit['username'], $unit['password']) && (!$was_digest || $dig_retry++ < 1);
@@ -121,7 +114,7 @@ function evse_http_locked($unit, $method, $path, $body, $want_json, $ctype){
 		$out['raw']  = ($raw === false) ? '' : $raw;
 		$out['error'] = $err;
 		$out['json'] = null;
-		if ($iss) { $out['error'] = $iss['text']; $out['issue'] = $iss['kind']; $out['location'] = $iss['location']; $out['raw'] = ''; if ($tr && $i < $tries - 1) continue; return $out; }
+		if ($iss) { $out['error'] = $iss['text']; $out['issue'] = $iss['kind']; $out['location'] = $iss['location']; $out['raw'] = ''; return $out; }
 		if ($raw !== false && $raw !== '') {
 			$j = json_decode($raw, true);
 			if (json_last_error() === JSON_ERROR_NONE) $out['json'] = $j;
@@ -133,7 +126,6 @@ function evse_http_locked($unit, $method, $path, $body, $want_json, $ctype){
 		// 4xx is a real answer, don't retry it
 		if ($code >= 400 && $code < 500) return $out;
 		if ($method != 'GET' && $code != 0) return $out;
-		if ($method != 'GET' && $tls && !$tr) return $out;   // https write: again only if it never reached the unit
 	}
 	return $out;
 }
@@ -152,74 +144,12 @@ function evse_post_2x($u, $path, $fields){
 		curl_close($ch);
 		if (!$again) break;
 	}
-	evse_unit_cache_drop($u['evseurl']);
 	if ($lk) evse_unit_unlock($u['evseurl']);
 	$ok = ($code == 200 && strpos((string)$resp, 'Saved:') === 0); unset($resp);
 	return array($ok, $code);
 }
 
-function evse_get($unit, $path){
-	// https units: a good answer from /override, /claims, /limit or /schedule (the collector reads them too) also
-	// refreshes the short cache below, under the unit's lock so a write can't land between the read and the save
-	$keep = evse_url_is_https($unit['evseurl']) && in_array($path, array('override', 'claims', 'limit', 'schedule'), true);
-	$lk = $keep ? evse_unit_lock($unit['evseurl']) : false;
-	try {
-		$r = evse_http($unit, 'GET', $path);
-		if ($keep && $r['ok']) evse_unit_cache_put($unit['evseurl'], $path, $r['json']);
-		return $r['ok'] ? $r['json'] : null;
-	} finally { if ($lk) evse_unit_unlock($unit['evseurl']); }
-}
-
-/*------------------------------------------------------------------------------
- * SHORT CACHE FOR HTTPS UNITS (WEB-23). Every https request costs the unit a full TLS handshake, so
- * the unit page reads /override, /claims, /limit, /schedule and /config at most once a minute per
- * unit, shared by every page and process (app cache folder, unit_<id>_<what>.json); a good answer
- * read by anyone (the collector reads the same four while a car is plugged in) refreshes it. Only good
- * answers are kept; secrets are never written (config keys naming a password, key or token are
- * left out). Any write to the unit through MU Manager drops them (include.php
- * evse_unit_cache_drop()), so a page never shows a setting from before a change. http:// units:
- * not cached, exactly as before.
- *----------------------------------------------------------------------------*/
-if (!defined('EVSE_UNIT_CACHE_TTL')) define('EVSE_UNIT_CACHE_TTL', 60);   // seconds
-function evse_unit_cache_get($url, $what, $ttl){
-	$c = @json_decode((string)@file_get_contents(evse_unit_cache_file($url, $what)), true);
-	if (!is_array($c) || !array_key_exists('v', $c) || ($c['url'] ?? '') !== md5($url)) return null;
-	$age = time() - (int)($c['at'] ?? 0);
-	return ($age >= 0 && $age < $ttl) ? $c : null;
-}
-function evse_unit_cache_put($url, $what, $v){
-	$f = evse_unit_cache_file($url, $what); $t = $f . '.' . getmypid() . '.tmp';
-	if (@file_put_contents($t, json_encode(array('at'=>time(), 'url'=>md5($url), 'v'=>$v))) !== false) @rename($t, $f);
-}
-function evse_redact_config($c){
-	if (!is_array($c)) return $c;
-	foreach (array_keys($c) as $k) if (preg_match('/pass|key|token|secret|psk|cert/i', (string)$k)) unset($c[$k]);
-	return $c;
-}
-// GET $path (override / claims / limit / schedule) through the cache; http units: a plain evse_get()
-function evse_get_cached($unit, $path, $ttl = EVSE_UNIT_CACHE_TTL){
-	$url = $unit['evseurl'];
-	if (!evse_url_is_https($url)) return evse_get($unit, $path);
-	if (($c = evse_unit_cache_get($url, $path, $ttl)) !== null) return $c['v'];
-	return evse_get($unit, $path);   // saves a good answer in the cache (above)
-}
-// keep a good detect result of an https unit for the next processes (secrets left out)
-function evse_detect_share($unit, $info){
-	if (!evse_url_is_https($unit['evseurl']) || ($info['api'] ?? '') !== 'http' || !is_array($info['config'] ?? null)) return;
-	$info['config'] = evse_redact_config($info['config']);
-	evse_unit_cache_put($unit['evseurl'], 'config', $info);
-}
-// evse_detect() that may use another process's answer up to $ttl s old (https units only; the unit page
-// and the live feed). Fills this request's detect cache, so evse_detect() / evse_status() use it too.
-function evse_detect_shared($unit, $ttl = EVSE_UNIT_CACHE_TTL){
-	$cache = &$GLOBALS['__evse_detect_cache'];
-	if (is_array($cache) && isset($cache[$unit['evseurl']])) return $cache[$unit['evseurl']];
-	if (evse_url_is_https($unit['evseurl']) && ($c = evse_unit_cache_get($unit['evseurl'], 'config', $ttl)) !== null && is_array($c['v'])) {
-		if (!is_array($cache)) $cache = array();
-		return $cache[$unit['evseurl']] = $c['v'];
-	}
-	return evse_detect($unit);
-}
+function evse_get($unit, $path){ $r = evse_http($unit, 'GET', $path); return $r['ok'] ? $r['json'] : null; }
 
 /*------------------------------------------------------------------------------
  * API detection. WiFi v4+/v5 (ESP32) => 'http'. WiFi 2.x/3.x (ESP8266) =>
@@ -241,12 +171,11 @@ function evse_detect($unit, $refresh = false){
 	} elseif ($r['code'] == 200) {
 		$info['api'] = 'rapi';   // answered, but not with JSON: assume old firmware
 	}
-	evse_detect_share($unit, $info);   // https: for the unit page and live feed of other processes
 	return $cache[$key] = $info;
 }
 
 // fill the detect cache from an already-fetched /config (parallel summary)
-function evse_detect_prime($unit, $info){ $GLOBALS['__evse_detect_cache'][$unit['evseurl']] = $info; evse_detect_share($unit, $info); }
+function evse_detect_prime($unit, $info){ $GLOBALS['__evse_detect_cache'][$unit['evseurl']] = $info; }
 
 function evse_is_http($unit){ $d = evse_detect($unit); return $d['api'] == 'http'; }
 
@@ -358,9 +287,9 @@ function evse_status($unit, $full = true, $pre_status = null){
 	$e['timelimit'] = 'None'; $e['timelimitcode'] = 0; $e['chargelimit'] = 'None';
 	$e['timerstart'] = 'None'; $e['timerend'] = 'None';
 	if ($full) {
-		$e['override'] = evse_get_cached($unit, 'override');   // https units: at most once a minute (above); http units: every time
-		$e['claims']   = evse_get_cached($unit, 'claims');
-		$lim = evse_get_cached($unit, 'limit');
+		$e['override'] = evse_get($unit, 'override');
+		$e['claims']   = evse_get($unit, 'claims');
+		$lim = evse_get($unit, 'limit');
 		$e['limit'] = $lim;
 		if (is_array($lim) && isset($lim['type'])) {
 			if ($lim['type'] == 'time' && $lim['value'] > 0) {
@@ -373,7 +302,7 @@ function evse_status($unit, $full = true, $pre_status = null){
 				$e['chargelimit'] = $lim['type'] . ' ' . $lim['value'];
 			}
 		}
-		$sch = evse_get_cached($unit, 'schedule');
+		$sch = evse_get($unit, 'schedule');
 		$e['schedule'] = $sch;
 		$t = evse_timer_from_schedule($sch);
 		if ($t) { $e['timerstart'] = $t[0]; $e['timerend'] = $t[1]; }
@@ -975,7 +904,7 @@ function evse_par_handle($unit, $req){
 }
 
 // Reply in the same shape as rapi() (string, 'Error' or -1) / evse_http() (array).
-function evse_par_result($req, $raw, $code, $iss = null, $transient = false){
+function evse_par_result($req, $raw, $code, $iss = null){
 	if ($req['type'] == 'rapi') {
 		if ($code != 200 || !is_string($raw)) return -1;
 		// same checks as rapi(): our sequence id, checksum, and the command's reply shape
@@ -985,7 +914,7 @@ function evse_par_result($req, $raw, $code, $iss = null, $transient = false){
 		if (!evse_rapi_shape_ok($req['cmd'], $rep['payload'])) { evse_rapi_stat('rejected'); return -1; }
 		return $rep['payload'];
 	}
-	$out = array('ok'=>false, 'code'=>(int)$code, 'json'=>null, 'error'=>'', 'issue'=>'', 'location'=>'', 'transient'=>(bool)$transient);
+	$out = array('ok'=>false, 'code'=>(int)$code, 'json'=>null, 'error'=>'', 'issue'=>'', 'location'=>'');
 	if ($iss) { $out['error'] = $iss['text']; $out['issue'] = $iss['kind']; $out['location'] = $iss['location']; return $out; }   // redirect (not followed) / TLS failure
 	if (is_string($raw) && $raw !== '') { $j = json_decode($raw, true); if (json_last_error() === JSON_ERROR_NONE) $out['json'] = $j; }
 	$out['ok'] = ($code >= 200 && $code < 300 && $out['json'] !== null);
@@ -996,17 +925,12 @@ function evse_par_result($req, $raw, $code, $iss = null, $transient = false){
 // ['type'=>'http','path'=>..], optional 'delay' in us). Returns key => getReturn().
 // One connection per unit across processes (include.php evse_unit_lock()): a unit whose lock another
 // process holds waits its turn (up to EVSE_LOCK_WAIT s, then goes ahead) without holding up the others.
-// https retries ('retry' => n) wait 1 s, then 2 s (evse_tls_backoff_us); http units keep the step's delay.
-function evse_par_delay($unit, $req){
-	if (!empty($req['retry']) && evse_url_is_https($unit['evseurl'])) return evse_tls_backoff_us((int)$req['retry']) / 1e6;
-	return ($req['delay'] ?? 0) / 1e6;
-}
 function evse_par_run($units, $gens){
 	$mh = curl_multi_init();
 	$ready = array(); $out = array(); $authre = array();   // auth resends per generator step
 	$held = array(); $waitfrom = array();   // unit locks held by this run / since when a unit has waited for its lock
 	foreach ($gens as $k => $g) {
-		if ($g->valid()) $ready[$k] = microtime(true) + evse_par_delay($units[$k], $g->current());
+		if ($g->valid()) $ready[$k] = microtime(true) + (($g->current()['delay'] ?? 0) / 1e6);
 		else $out[$k] = $g->getReturn();
 	}
 	while ($ready) {
@@ -1039,7 +963,6 @@ function evse_par_run($units, $gens){
 			$raw = curl_multi_getcontent($ch);
 			$code = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
 			$iss = evse_curl_issue($ch, $code, $units[$k]['evseurl']);   // redirect (never followed) / TLS failure, kept for the UI
-			$tr = evse_tls_transient($ch, $code, $units[$k]['evseurl']);   // https handshake that never finished, not the certificate
 			evse_req_note($units[$k]['evseurl'], $reqs[$k]['type'] == 'rapi' ? 'POST' : 'GET', $reqs[$k]['type'] == 'rapi' ? 'r' : $reqs[$k]['path'], $code, $ch);
 			curl_multi_remove_handle($mh, $ch);
 			// 401: Basic -> Digest (2.9.x), or a stale cached Digest challenge -> fresh one; send the same request
@@ -1051,12 +974,12 @@ function evse_par_run($units, $gens){
 			if ($reqs[$k]['type'] == 'rapi' && empty($reqs[$k]['get']) && evse_rapi_post_rejected($code)) { evse_rapi_mark_get_only($units[$k]['evseurl']); $ready[$k] = microtime(true); continue; }
 			$authre[$k] = 0;
 			$g = $gens[$k];
-			$g->send(evse_par_result($reqs[$k], $raw, $code, $iss, $tr));
-			if ($g->valid()) $ready[$k] = microtime(true) + evse_par_delay($units[$k], $g->current());
+			$g->send(evse_par_result($reqs[$k], $raw, $code, $iss));
+			if ($g->valid()) $ready[$k] = microtime(true) + (($g->current()['delay'] ?? 0) / 1e6);
 			else { unset($ready[$k]); $out[$k] = $g->getReturn(); }
-			// the unit's lock: kept through a retry (the backoff is the unit's breather), let go when its step is done
-			if (!empty($held[$k]) && (!isset($ready[$k]) || empty($g->current()['retry']))) { evse_unit_unlock($units[$k]['evseurl']); unset($held[$k]); }
-			elseif (isset($held[$k]) && $held[$k] === false) unset($held[$k]);
+			// the unit's lock is held for one request (kept across a 401 resend): let go once its answer is handled
+			if (!empty($held[$k])) evse_unit_unlock($units[$k]['evseurl']);
+			unset($held[$k]);
 		}
 	}
 	foreach ($held as $k => $v) if ($v) evse_unit_unlock($units[$k]['evseurl']);
@@ -1065,10 +988,10 @@ function evse_par_run($units, $gens){
 }
 
 // Generator steps. Same tries / delays / agreement rules as the sequential versions.
-function evse_par_get($path){   // evse_http GET: up to 1+EVSE_RETRIES tries, 250 ms apart (https: 1 s, 2 s), no retry on 4xx
+function evse_par_get($path){   // evse_http GET: up to 1+EVSE_RETRIES tries, 250 ms apart, no retry on 4xx
 	for ($i = 0; $i < 1 + EVSE_RETRIES; $i++) {
-		$r = (yield array('type'=>'http', 'path'=>$path, 'delay'=>($i > 0 ? 250000 : 0), 'retry'=>$i));
-		if ($r['ok'] || ($r['code'] >= 400 && $r['code'] < 500) || (!empty($r['issue']) && empty($r['transient']))) return $r;   // a redirect or a certificate failure would only repeat; a TLS handshake the unit reset or timed out is tried again
+		$r = (yield array('type'=>'http', 'path'=>$path, 'delay'=>($i > 0 ? 250000 : 0)));
+		if ($r['ok'] || ($r['code'] >= 400 && $r['code'] < 500) || !empty($r['issue'])) return $r;   // a redirect or a TLS failure would only repeat
 	}
 	return $r;
 }

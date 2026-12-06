@@ -233,22 +233,16 @@ function evse_curl_is_shared($ch){
 	return false;
 }
 /*------------------------------------------------------------------------------
- * ONE CONNECTION PER UNIT, AND A RETRY FOR A FAILED TLS HANDSHAKE (WEB-23)
- * A unit's web server handles one connection at a time (one loop; every https request is a full TLS
- * handshake). Pages, the collector, the live feed and the coordinator are separate PHP processes, so
- * they could reach the same unit at once; on https that made the unit reset or time out handshakes.
+ * ONE CONNECTION PER UNIT (WEB-23)
+ * A unit's web server handles one connection at a time (one loop). Pages, the collector, the live
+ * feed and the coordinator are separate PHP processes, so they could reach the same unit at once.
  *  - evse_unit_lock(): flock on loadbalancer/run/locks/unit_<id>.lock (web-blocked; the coordinator
  *    container sees the same folder as LB_RUN_DIR). Per unit address (host). Held for one request
  *    with its retries; re-entrant in a process. Waits up to EVSE_LOCK_WAIT s, then goes ahead without
  *    it (logged once), so a stuck holder never hangs a page. The kernel drops a lock when its process ends.
- *  - evse_tls_transient(): https only. The handshake did not finish (reset, refused, timed out) and the
- *    reason is not the certificate. Nothing reached the unit, so even a write may be sent again.
- *    Retried EVSE_TLS_RETRIES times, after 1 s and then 2 s. Certificate and verification errors never are.
- *  - evse_unit_cache_drop(): every write to a unit drops what is cached about it (include_v5.php
- *    evse_get_cached(), evse_detect_shared()), so a page never shows a setting from before a change.
+ *  http:// and https:// units use exactly the same code.
  *----------------------------------------------------------------------------*/
-if (!defined('EVSE_LOCK_WAIT')) define('EVSE_LOCK_WAIT', 12);      // seconds to wait for a unit's lock (a busy https unit: ~3 s a request)
-if (!defined('EVSE_TLS_RETRIES')) define('EVSE_TLS_RETRIES', 2);   // extra tries after a failed https handshake
+if (!defined('EVSE_LOCK_WAIT')) define('EVSE_LOCK_WAIT', 12);      // seconds to wait for a unit's lock
 function evse_lock_key($url){ $h = strtolower(trim((string)parse_url((string)$url, PHP_URL_HOST), '[]')); return md5($h !== '' ? $h : (string)$url); }
 function evse_lock_file($url){ return oev_run_sub('locks') . '/unit_' . evse_lock_key($url) . '.lock'; }
 // true = this process now holds the unit's lock (call evse_unit_unlock() once); false = going ahead without it
@@ -279,16 +273,6 @@ function evse_unit_unlock($url){
 	if (!isset($L[$k]) || --$L[$k]['n'] > 0) return;
 	flock($L[$k]['fh'], LOCK_UN); fclose($L[$k]['fh']); unset($L[$k]);
 }
-function evse_tls_transient($ch, $code, $url){
-	if (!evse_url_is_https($url) || (int)$code !== 0) return false;
-	if (!in_array(curl_errno($ch), array(7, 28, 35, 52, 55, 56), true)) return false;
-	if (preg_match('/certif|verif|self.signed|issuer|expired|hostname|subject|wrong version|unknown protocol|alert/i', (string)curl_error($ch))) return false;
-	return (float)curl_getinfo($ch, CURLINFO_APPCONNECT_TIME) == 0.0;   // the handshake never finished: nothing was sent
-}
-function evse_tls_backoff_us($try){ return $try <= 1 ? 1000000 : 2000000; }   // before the 2nd try 1 s, after that 2 s
-// what is cached about a unit (include_v5.php): config, override, claims, limit, schedule
-function evse_unit_cache_file($url, $what){ return oev_cache_dir() . '/unit_' . evse_lock_key($url) . '_' . preg_replace('/[^a-z]/', '', $what) . '.json'; }
-function evse_unit_cache_drop($url){ foreach (array('config', 'override', 'claims', 'limit', 'schedule') as $w) @unlink(evse_unit_cache_file($url, $w)); }
 // requests sent to units by this process (tests and timing only; never shown)
 function evse_req_note($url, $method, $what, $code, $ch = null){ $GLOBALS['__evse_reqs'][] = array('host'=>evse_url_label($url), 'm'=>$method, 'p'=>$what, 'code'=>(int)$code, 'errno'=>$ch ? curl_errno($ch) : 0, 't'=>round(microtime(true), 3)); }
 
@@ -446,13 +430,14 @@ function rapi(&$evseconnect, $command){
 	// $fresh (https:// units only): a write gets its own new connection, so a dead kept-alive one can never make curl resend it
 	$fetch = function($rapiurl, $body = null, $fresh = false) use ($url, $username, $password){
 		// up to 3 sends: Basic -> 401 -> Digest; a stale cached challenge -> 401 -> fresh one
-		$dig_retry = 0; $method = ($body === null) ? 'GET' : 'POST'; $tls_try = 0;
+		$dig_retry = 0; $method = ($body === null) ? 'GET' : 'POST';
 		$lk = evse_unit_lock($url);   // one connection per unit at a time (see "ONE CONNECTION PER UNIT")
 		for ($a = 0; $a < 3; $a++) {
 			$was_digest = (evse_auth_mode($url) === 'digest');
 			$shared = ($username <> '' && $password <> '' && evse_auth_mode($url) === 'digest') || evse_url_is_https($url);   // https: one handle per unit, so its TLS connection is reused
 			$ch = $shared ? evse_curl_shared($url) : curl_init();
 			curl_setopt($ch, CURLOPT_URL, $rapiurl);
+			if ($shared) curl_setopt($ch, CURLOPT_CUSTOMREQUEST, null);   // a kept handle may still carry the method evse_http() set on it (it would turn this POST into a GET)
 			if ($body === null) { curl_setopt($ch, CURLOPT_HTTPGET, true); $hdrs = array(); }
 			else { curl_setopt($ch, CURLOPT_POST, true); curl_setopt($ch, CURLOPT_POSTFIELDS, $body); $hdrs = array('Content-Type: application/x-www-form-urlencoded'); }
 			curl_setopt($ch, CURLOPT_RETURNTRANSFER, 1);
@@ -462,13 +447,10 @@ function rapi(&$evseconnect, $command){
 			$result = curl_exec($ch);
 			$response = curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
 			evse_req_note($url, $method, 'r', $response, $ch);
-			// https handshake that never finished (not the certificate): nothing was sent, so send it again after 1 s, then 2 s
-			if (evse_tls_transient($ch, $response, $url) && $tls_try < EVSE_TLS_RETRIES) { usleep(evse_tls_backoff_us(++$tls_try)); $a--; continue; }
 			$retry = evse_auth_retry($ch, $url, $response, $username, $password) && (!$was_digest || $dig_retry++ < 1);
 			if (!$shared) curl_close($ch);
 			if (!$retry) break;
 		}
-		if ($fresh) evse_unit_cache_drop($url);   // a write: drop what is cached about the unit
 		if ($lk) evse_unit_unlock($url);
 		return array($result, $response);
 	};
