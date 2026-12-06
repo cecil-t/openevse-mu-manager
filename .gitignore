@@ -59,3 +59,5 @@ loadbalancer/coordinator/tests.php
 
 # Layout preview tooling is kept only in the local repo (never published).
 tools/preview/
+loadbalancer/coordinator/lb_sim.php
+private/stage_data_migration_demo.sh

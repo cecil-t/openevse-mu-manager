@@ -1,6 +1,6 @@
 <?php
 /******************************************************************************
- * Load-balance split + headroom + idle pause (pure functions, no I/O - tested in tests.php).
+ * Load-balance split + headroom + idle pause (pure functions, no I/O).
  *
  * OpenEVSE as designed: every unit's SAVED (EEPROM) current is the user's max
  * (unit page, never above Max current in Settings) and is never written by the

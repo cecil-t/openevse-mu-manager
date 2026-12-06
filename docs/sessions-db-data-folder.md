@@ -83,7 +83,6 @@ Do **not** rely on “idle but still scheduled” alone.
 2. `mkdir -p data && chown www-data:www-data data && chmod 750 data` (`http:http` on a Synology NAS). Keep the resolver on the root file until cutover.
 3. Confirm live GETs: `/openevse/sessions.db` → 403; `/openevse/data/` → 404 until folder exists, then deny via htaccess.
 4. Inventory external helpers (read-only): cron or systemd timers for collector + `jobs_root.sh` (on Synology, DSM Task Scheduler); any backup or `cp` of root `sessions.db`; any old sessions path outside the site folder.
-5. Optional: `private/stage_data_migration_demo.sh build|test|clean` under `backups/data-migration-stage/` (deny-all).
 
 ## Cutover (needs your OK): short freeze
 
@@ -112,8 +111,3 @@ Expected freeze: **~1–3 minutes** of missed session writes (pages stay up).
 - A root task runs `private/jobs_root.sh` (jobs + notifier + system.json). On Synology that is also a DSM Task Scheduler task.
 - Backups or rsync that name root `sessions.db`: after cutover include `data/sessions.db`.
 - Scripts: use `private/sess_sqlite.sh`. Do not run sqlite3 as your own login on live files.
-
-## Staging kit
-
-`private/stage_data_migration_demo.sh build|test|clean`  
-Creates `backups/data-migration-stage/` (covered by backups deny-all). Fixture DB only.

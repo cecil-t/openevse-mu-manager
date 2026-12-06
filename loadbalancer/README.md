@@ -31,7 +31,6 @@ limit the coordinator sets.
   (`$FS` isn't used: the schedule timer would wake it). v5: claim
   {"state":"disabled"}, resume is a claim without a state. Neither writes the pilot
   setting. A claim can't go above the pilot setting.
-- Tests: `php coordinator/tests.php -v` (split, headroom, second-by-second simulation).
 - If cars don't fit at 6 A each, the lowest priority pauses (first plugged in = highest
   priority, unless an optional integer column `evses.lb_priority` is set; lower = first).
 - Writes only on change, lowers before raises, confirms each write with a tagged read,
@@ -41,7 +40,7 @@ limit the coordinator sets.
 
 ## Layout
 - `docker-compose.yml`, `.env` (paths, IDs, port, optional MQTT_HOST / MQTT_TLS_PORT, container name prefix, dry run; no secrets; copy from `env.example`)
-- `coordinator/` code + `lb.ini` + `tests.php` (`php coordinator/tests.php`)
+- `coordinator/` code + `lb.ini`
 - `mosquitto/config/` broker config + ACL (units: only their own `openevse/u<id>/#`;
   coordinator login `lb`: all of `openevse/#`). Optional TLS certs in `mosquitto/config/certs/` (not committed)
 - `secrets/` (mode 700, never in backups you share): `mqtt_users.json` (plain logins),

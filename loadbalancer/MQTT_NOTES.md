@@ -49,7 +49,7 @@ same switch. Nothing in the charging controller changes because of MQTT.
   WiFi or MQTT. It does not use the temporary limit (d). The pilot settings do not have to
   add up to the group limit. That's the accepted risk above.
 - *Saved writes:* the coordinator only sets temporary limits (d). It never writes the pilot
-  setting (c) to EEPROM. `coordinator/tests.php` checks this.
+  setting (c) to EEPROM.
 - *Security:* Plain MQTT (1883) is LAN only (bound to the server's LAN address, MQTT_BIND in .env), passwords required, and is not encrypted.
   Never forward 1883. 2.9.1 units have no TLS for MQTT, so they always use 1883.
   v5 units can use MQTTS (8883) when you turn on the optional TLS listener and set MQTT_HOST and MQTT_TLS_PORT; see the load balancer README.
