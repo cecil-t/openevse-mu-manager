@@ -4,6 +4,15 @@ require_once __DIR__ . '/auth_lib.php';
 oev_require('view');
 require_once __DIR__ . '/util_lib.php';   // h(), ago(), oev_sess_ro()
 $title = 'Help'; $wq = '';
+$OEV_HEAD_STYLE = <<<'CSS'
+.hp{font-size:16px;line-height:1.5;color:#444;text-align:left}
+.hp h2{font-size:18px;color:#035a5a;margin:16px 0 4px 0}
+.hp h2:first-child{margin-top:2px}
+.hp ul{margin:4px 0 4px 0;padding-left:20px}
+.hp li{margin:3px 0}
+.hp .toc a{display:inline-block;margin:0 10px 4px 0;color:#035a5a}
+.hp b{color:#333}
+CSS;
 $OEV_WIDE = 1; include __DIR__ . '/_head.php';
 $S = oev_settings();
 // numbers shown here are read from where the system really keeps them (shown in black: oev_v())
@@ -24,15 +33,6 @@ try { $sdb = oev_sess_ro(); $K['hist'] = $sdb->query('SELECT min(plug_in_at) FRO
 $hbm = (int)$S['heartbeat_min'];
 $apk = is_file(__DIR__ . '/app/OpenEVSE-MU-Manager.apk') ? (int)filesize(__DIR__ . '/app/OpenEVSE-MU-Manager.apk') : 0;   // the Android app download, only on sites that host it
 ?>
-<style>
-.hp{font-size:16px;line-height:1.5;color:#444;text-align:left}
-.hp h2{font-size:18px;color:#035a5a;margin:16px 0 4px 0}
-.hp h2:first-child{margin-top:2px}
-.hp ul{margin:4px 0 4px 0;padding-left:20px}
-.hp li{margin:3px 0}
-.hp .toc a{display:inline-block;margin:0 10px 4px 0;color:#035a5a}
-.hp b{color:#333}
-</style>
 <div class="slidebox hp pgcard">
 <div class="toc"><a href="#home">Home page</a><a href="#data">Getting the data</a><a href="#lb">Load groups</a><a href="#clock">Unit clocks</a><a href="#fw">Firmware</a><a href="#volts">Voltage</a><a href="#mail">Emails</a><a href="#names">Names</a><a href="#logins">Logins</a><?=$apk ? '<a href="#app">Android app</a>' : ''?><?=oev_is_admin() ? '<a href="#sys">System status</a><a href="#setup">Setup</a><a href="#drift">Settings check</a>' : ''?></div>
 
