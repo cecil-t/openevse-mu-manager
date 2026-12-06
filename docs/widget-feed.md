@@ -62,7 +62,7 @@ page. The feed never calls a unit. If the heartbeat, or one unit's check-in, is 
 `unknown` (and `stale` is `true` for the whole feed) instead of showing old numbers as live.
 
 Files: `widget/card.php`, `widget/feed.php`, `widget_lib.php` (blocked from the web like the other libraries), the
-Home-screen widget section in `settings.php`, and the `widget_keys` table. Test: `php tests/widget_feed_test.php`.
+Home-screen widget section in `settings.php`, and the `widget_keys` table.
 
 ## Android app endpoints
 
@@ -80,5 +80,3 @@ additive: `card.php` and `feed.php` work exactly as before.
   returns the key the app already has if that key still works, otherwise a new key labelled
   `Android app (<phone model>)`. App keys are normal widget keys: they are listed in Settings > Users >
   Home-screen widget and turned off there, and the app's widget options page is `card.php` with that key.
-
-Test: `php tests/widget_app_test.php`.

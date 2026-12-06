@@ -8,7 +8,7 @@ email alerts, plug-in reminders, logins and a view-only link. It runs on any Lin
 that has a web server with PHP, and Docker for the load balancer.
 
 No passwords or keys are kept in this repository. Everything secret is made on your server
-during setup and stays there (see `.gitignore`).
+during setup and stays there (see `.gitignore`). The published tree does not include a test suite.
 
 <p align="center">
   <img src="docs/screenshots/home.png" alt="Home page on a phone: units grouped by load group with live status" width="380">

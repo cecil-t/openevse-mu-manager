@@ -70,4 +70,3 @@ coordinator (re-resolves on every 60-s config reload).
 5. Check System status shows data/openevse.db; /openevse/openevse.db -> 404; /openevse/data/ -> 403.
    Later `--verify`, then delete data/openevse.db.premove-* when happy. No symlink exists.
 Rollback: `--rollback` (same procedure; copies the CURRENT data/openevse.db back).
-Tests: `php tests/cfg_db_path_test.php` (synthetic fixtures, real concurrent processes).
